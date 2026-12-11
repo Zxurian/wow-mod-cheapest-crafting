@@ -18,4 +18,7 @@ Core\Planner.lua
 Core\ShoppingList.lua
 Core\Tasks.lua
 Core\Versioning.lua
+Core\Money.lua
+Core\DB.lua
+Core\Obs.lua
 Main.lua
