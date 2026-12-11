@@ -24,4 +24,5 @@ Core\VendorDB.lua
 Core\Capture.lua
 Core\Obs.lua
 Core\PriceSources.lua
+Core\Session.lua
 Main.lua
