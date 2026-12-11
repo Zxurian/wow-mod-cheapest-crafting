@@ -42,3 +42,12 @@ describe("Profit.compute", function()
     assert.equal(40, p.fullChainCost); assert.equal(74, p.profit)
   end)
 end)
+
+describe("Profit full chain (review fix)", function()
+  it("counts leftovers reused within the chain", function()
+    local w = F.world()
+    local r = ns.ChainSolver.solve{ recipeID = 9005, quantity = 1, db = w.db, ctx = w.ctx, prices = w.ps }
+    local p = ns.Profit.compute(r.full, w.db.recipes[9005], 100)
+    assert.equal(10, p.fullChainCost); assert.equal(85, p.profit)
+  end)
+end)

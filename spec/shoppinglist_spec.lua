@@ -58,7 +58,8 @@ describe("ShoppingList.build", function()
                                                     { unitPrice = 200, quantity = 20 } } }
     local list = build({ raw = { [SILK] = 30 }, remaining = {} }, 3601)
     local row = list.ah[1]
-    assert.is_false(row.actual); assert.equal(3000, row.cost)
+    -- estimate still walks the (stale) listings, like the solver: 10@100 + 20@200
+    assert.is_false(row.actual); assert.equal(5000, row.cost)
     assert.equal("Estimated Prices", list.label)
   end)
 
@@ -88,5 +89,13 @@ describe("ShoppingList.build", function()
     w.scrapes[SILK] = { scannedAt = 100, listings = { { unitPrice = 100, quantity = 10 } } }
     local list = build({ raw = { [SILK] = 2 }, remaining = {} })
     assert.equal(200, list.ah[1].cost); assert.is_true(list.ah[1].actual)
+  end)
+
+  it("marks a fresh scrape with no listings as actual and short (review fix)", function()
+    w.ps.adapter = function() return 7 end
+    w.scrapes[SILK] = { scannedAt = 90, listings = {} }
+    local list = build({ raw = { [SILK] = 4 }, remaining = {} })
+    local row = list.ah[1]
+    assert.is_true(row.actual); assert.is_true(row.short); assert.equal(0, row.cost)
   end)
 end)

@@ -36,7 +36,7 @@ function ShoppingList.build(planned, prices, opts)
     else
       local scrape = prices:scrape(itemID)
       local age = scrape and scrape.scannedAt and (now - scrape.scannedAt) or nil
-      if scrape and scrape.listings and #scrape.listings > 0 and age and age <= maxAge then
+      if scrape and scrape.listings and age and age <= maxAge then
         local cost, filled = ns.Listings.costFor(scrape.listings, row.toBuy)
         local lowest
         for _, l in ipairs(scrape.listings) do
@@ -48,7 +48,7 @@ function ShoppingList.build(planned, prices, opts)
       else
         local ahUnit, _, ahAge = prices:ahUnit(itemID)
         row.unitPrice = ahUnit
-        row.cost = ahUnit ~= nil and ahUnit * row.toBuy or nil
+        row.cost = prices:ahCost(itemID, row.toBuy)
         row.ageSeconds = ahAge
       end
     end

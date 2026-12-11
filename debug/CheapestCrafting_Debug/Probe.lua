@@ -27,6 +27,9 @@ HOW TO RUN IT (WoW: Forever)
 
 /ccdebug with no argument lists the commands. /ccdebug reset clears the
 recorded data.
+
+Note: AuctionHouseFrame / ProfessionsFrame are load-on-demand, so /ccdebug all at
+login may report them as "nil"; /ccdebug prof and /ccdebug ah re-check them.
 ]]
 
 local ADDON = ...
@@ -212,6 +215,7 @@ local function probeProf()
     childProfessionInfo = try("C_TradeSkillUI.GetChildProfessionInfo"),
     tradeSkillLine = try("C_TradeSkillUI.GetTradeSkillLine"),
     isReady = try("C_TradeSkillUI.IsTradeSkillReady"),
+    frames = { ProfessionsFrame = exists("ProfessionsFrame"), TradeSkillFrame = exists("TradeSkillFrame") },
   }
   local name = "unknown"
   local base = resolve("C_TradeSkillUI.GetBaseProfessionInfo")
@@ -323,6 +327,7 @@ local function finishAh(event, ...)
   local p = ahPending
   ahPending = nil
   local data = { itemID = p.itemID, mode = p.mode, event = event,
+                 frames = { AuctionHouseFrame = exists("AuctionHouseFrame"), AuctionFrame = exists("AuctionFrame") },
                  eventArgs = dump(pack(...), 4), results = {} }
   if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
     data.numResults = try("C_AuctionHouse.GetNumCommoditySearchResults", p.itemID)
@@ -360,7 +365,11 @@ local function probeAh(itemID)
   itemID = tonumber(itemID) or 2589
   if exists("C_AuctionHouse.SendSearchQuery") == "function"
       and exists("C_AuctionHouse.MakeItemKey") == "function" then
-    local itemKey = C_AuctionHouse.MakeItemKey(itemID)
+    local kok, itemKey = pcall(C_AuctionHouse.MakeItemKey, itemID)
+    if not kok then
+      record("ah", { itemID = itemID, mode = "mainline", makeItemKeyError = tostring(itemKey) })
+      return
+    end
     ahPending = { itemID = itemID, itemKey = itemKey, mode = "mainline" }
     local ok, err = pcall(C_AuctionHouse.SendSearchQuery, itemKey, {}, true)
     if not ok then
@@ -424,7 +433,16 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     end
     return
   end
-  if loaded then logEvent(event, ...) end
+  if loaded then
+    local ok, err = pcall(logEvent, event, ...)
+    if not ok then
+      local d = db()
+      d.runs.eventErrors = d.runs.eventErrors or {}
+      if #d.runs.eventErrors < 20 then
+        d.runs.eventErrors[#d.runs.eventErrors + 1] = event .. ": " .. tostring(err)
+      end
+    end
+  end
 end)
 
 SLASH_CCDEBUG1 = "/ccdebug"

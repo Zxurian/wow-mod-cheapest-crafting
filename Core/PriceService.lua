@@ -59,3 +59,36 @@ function PriceService:buyUnit(itemID)
   if a ~= nil then return a, "ah" end
   return nil, nil
 end
+
+-- Cost of buying qty from the AH. The adapter (a 3rd-party market value) prices
+-- per unit; otherwise the scraped listings are walked cheapest-first, so a single
+-- cheap listing can't make a bulk buy look cheap. Units beyond the listed supply
+-- are priced at the highest listed price. Returns copper|nil.
+function PriceService:ahCost(itemID, qty)
+  if self.adapter then
+    local v = self.adapter(itemID)
+    if v ~= nil then return v * qty end
+  end
+  local rec = self.scrapes[itemID]
+  if not (rec and rec.listings and #rec.listings > 0) then return nil end
+  local cost, filled = ns.Listings.costFor(rec.listings, qty)
+  if filled < qty then
+    local highest
+    for _, l in ipairs(rec.listings) do
+      if highest == nil or l.unitPrice > highest then highest = l.unitPrice end
+    end
+    cost = cost + (qty - filled) * highest
+  end
+  return cost
+end
+
+-- Cheaper total of vendor and AH for qty units; a tie goes to the vendor.
+-- Returns copper|nil, where ("vendor"|"ah"|nil).
+function PriceService:buyCost(itemID, qty)
+  local unit = self:vendorUnit(itemID)
+  local v = unit ~= nil and unit * qty or nil
+  local a = self:ahCost(itemID, qty)
+  if v ~= nil and (a == nil or v <= a) then return v, "vendor" end
+  if a ~= nil then return a, "ah" end
+  return nil, nil
+end

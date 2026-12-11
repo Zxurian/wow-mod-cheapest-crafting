@@ -133,4 +133,19 @@ describe("Tasks progress", function()
     assert.equal(3, ns.Tasks.pendingFor(steps, {}, {}, "Main-R"))
     assert.equal(2, ns.Tasks.pendingFor(steps, {}, { [buy.id] = true }, "Main-R"))
   end)
+
+  it("buy stays done after its items are used in the owner's own craft (review fix)", function()
+    local w = F.world()
+    local store = ns.Plans.newStore()
+    ns.Plans.add(store, 3840, 1, {}, {}, "Main-R", 0)
+    local steps = ns.Tasks.generate(ns.Planner.solveAll(store, w.db, w.ctx, w.ps, {}), w.ctx)
+    local buyLinen = find(steps, "buy:Main-R:2589")
+    local obs = { counts = { ["Main-R"] = { [2589] = 0, [2996] = 2, [2320] = 1 } },
+                  crafted = { ["Main-R"] = { [2963] = 2 } } }
+    assert.same({4, true}, {ns.Tasks.progress(buyLinen, obs)})
+    local half = { counts = { ["Main-R"] = { [2589] = 2 } }, crafted = { ["Main-R"] = { [2963] = 1 } } }
+    assert.same({4, true}, {ns.Tasks.progress(buyLinen, half)})
+    local none = { counts = { ["Main-R"] = { [2589] = 1 } }, crafted = { ["Main-R"] = { [2963] = 1 } } }
+    assert.same({3, false}, {ns.Tasks.progress(buyLinen, none)})
+  end)
 end)

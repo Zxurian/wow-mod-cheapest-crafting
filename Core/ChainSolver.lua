@@ -4,9 +4,10 @@
 --   args   = { recipeID, quantity, db, ctx, prices, inventory = {[itemID]=n}|nil,
 --              choices = {[path]="buy"|"craft"}|nil, crafterChoices = {[path]=charKey}|nil,
 --              maxDepth = 12 }
---   result = { market = node, actual = node, raw = {[itemID]=qty}, leftovers = {[itemID]=qty},
+--   result = { market = node, full = node, actual = node, raw = {[itemID]=qty}, leftovers = {[itemID]=qty},
 --              remaining = {[itemID]=n}, produced = {[itemID]=n} }
 --   market: priced with no inventory; fixes every line's choice, slot pick and crafter.
+--   full:   the same decisions with in-chain leftover reuse and no inventory (Profit uses it).
 --   actual: the same decisions walked with (a copy of) the inventory.
 --   args.produced / result.produced: tally of craft surplus, threaded by the Planner.
 --   node   = { itemID, path, depth, needed, owned, toMake, recipeID, crafter, guildies,
@@ -23,11 +24,6 @@ local DEFAULT_MAX_DEPTH = 12
 local function addCost(a, b)
   if a == nil or b == nil then return nil end
   return a + b
-end
-
-local function mulCost(unit, qty)
-  if unit == nil then return nil end
-  return unit * qty
 end
 
 -- a < b with nil meaning +infinity.
@@ -103,7 +99,7 @@ end
 function buildNode(S, itemID, needed, path, depth, holder, ancestors)
   local unit = S.prices:buyUnit(itemID)
   local node = { itemID = itemID, path = path, depth = depth, needed = needed, owned = 0,
-                 toMake = needed, buyUnit = unit, buyCost = mulCost(unit, needed),
+                 toMake = needed, buyUnit = unit, buyCost = (S.prices:buyCost(itemID, needed)),
                  guildies = {}, children = {}, crafts = 0, leftover = 0 }
 
   local producers = ns.RecipeDB.producers(S.db, itemID)
@@ -175,7 +171,7 @@ local function buildRoot(S, recipeID, needed)
   local path = tostring(itemID)
   local unit = S.prices:buyUnit(itemID)
   local node = { itemID = itemID, path = path, depth = 0, needed = needed, owned = 0,
-                 toMake = needed, buyUnit = unit, buyCost = mulCost(unit, needed),
+                 toMake = needed, buyUnit = unit, buyCost = (S.prices:buyCost(itemID, needed)),
                  crafter = S.ctx.current, choice = "craft", defaultChoice = "craft" }
   local item = S.db.items and S.db.items[itemID]
   node.guildies = (item and item.bop) and {} or ns.RecipeDB.guildieCrafters(S.db, recipeID, S.ctx)
@@ -189,20 +185,20 @@ end
 -- Craft lines take owned items from the pool first (never at the root), craft the
 -- rest, and put craft surplus back into the pool so later lines reuse it. Buy lines
 -- add their full need to raw and leave the pool alone (the shopping list deducts).
-local function walkActual(S, m, needed, isRoot)
+local function walkActual(S, W, m, needed, isRoot)
   local a = { itemID = m.itemID, path = m.path, depth = m.depth, needed = needed,
               recipeID = m.recipeID, crafter = m.crafter, guildies = m.guildies,
-              buyUnit = m.buyUnit, buyCost = mulCost(m.buyUnit, needed),
+              buyUnit = m.buyUnit, buyCost = (S.prices:buyCost(m.itemID, needed)),
               choice = m.choice, defaultChoice = m.defaultChoice, flag = m.flag,
               owned = 0, toMake = needed, crafts = 0, leftover = 0, children = {} }
   local item = m.itemID
   if m.choice ~= "craft" then
-    S.raw[item] = (S.raw[item] or 0) + needed
+    W.raw[item] = (W.raw[item] or 0) + needed
     a.cost = a.buyCost
     return a
   end
 
-  local pool = S.pool
+  local pool = W.pool
   local owned = 0
   if not isRoot then
     owned = math.min(pool[item] or 0, needed)
@@ -217,14 +213,14 @@ local function walkActual(S, m, needed, isRoot)
   a.craftCost = 0
   if a.crafts > 0 then
     for i, mc in ipairs(m.children) do
-      local c = walkActual(S, mc, recipe.slots[i].quantity * a.crafts, false)
+      local c = walkActual(S, W, mc, recipe.slots[i].quantity * a.crafts, false)
       a.children[i] = c
       a.craftCost = addCost(a.craftCost, c.cost)
     end
   end
   if a.leftover > 0 then
     pool[item] = (pool[item] or 0) + a.leftover
-    S.produced[item] = (S.produced[item] or 0) + a.leftover
+    W.produced[item] = (W.produced[item] or 0) + a.leftover
   end
   a.cost = a.craftCost
   return a
@@ -240,17 +236,19 @@ function ChainSolver.solve(args)
   local needed = math.max(1, math.floor(q))
   local market = buildRoot(S, args.recipeID, needed)
 
-  S.pool = {}
-  for id, n in pairs(args.inventory or {}) do S.pool[id] = n end
-  S.raw = {}
-  S.produced = args.produced or {}
-  local actual = walkActual(S, market, needed, true)
+  -- Full chain for the Profit panel: the market decisions with in-chain leftover
+  -- reuse but no inventory (profit always uses full market cost).
+  local full = walkActual(S, { pool = {}, raw = {}, produced = {} }, market, needed, true)
+
+  local W = { pool = {}, raw = {}, produced = args.produced or {} }
+  for id, n in pairs(args.inventory or {}) do W.pool[id] = n end
+  local actual = walkActual(S, W, market, needed, true)
 
   local leftovers = {}
-  for id, n in pairs(S.produced) do
-    local v = math.min(S.pool[id] or 0, n)
+  for id, n in pairs(W.produced) do
+    local v = math.min(W.pool[id] or 0, n)
     if v > 0 then leftovers[id] = v end
   end
-  return { market = market, actual = actual, raw = S.raw, leftovers = leftovers,
-           remaining = S.pool, produced = S.produced }
+  return { market = market, full = full, actual = actual, raw = W.raw, leftovers = leftovers,
+           remaining = W.pool, produced = W.produced }
 end

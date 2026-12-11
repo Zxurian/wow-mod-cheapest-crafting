@@ -62,4 +62,28 @@ describe("PriceService", function()
     assert.equal(w.scrapes[2589], w.ps:scrape(2589))
     assert.is_nil(w.ps:scrape(2320))
   end)
+
+  describe("buyCost (review fix: bulk buys walk the listings)", function()
+    it("walks scraped listings cheapest-first and prices a shortfall at the highest listing", function()
+      local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {
+        {unitPrice=200,quantity=5},{unitPrice=100,quantity=5} } } } }
+      assert.same({1500, "ah"}, {p:buyCost(1, 10)})
+      assert.same({2500, "ah"}, {p:buyCost(1, 15)})
+    end)
+    it("uses the adapter per-unit value when there is one", function()
+      local p = ps{ vendor = {}, scrapes = {}, adapter = function() return 7 end }
+      assert.same({28, "ah"}, {p:buyCost(1, 4)})
+    end)
+    it("compares the vendor total against the AH total; tie to vendor", function()
+      local p = ps{ vendor = { [1] = { unitPrice = 150 } }, scrapes = { [1] = { scannedAt = 0, listings = {
+        {unitPrice=100,quantity=1},{unitPrice=300,quantity=10} } } } }
+      assert.same({100, "ah"}, {p:buyCost(1, 1)})
+      assert.same({300, "vendor"}, {p:buyCost(1, 2)})
+    end)
+    it("has no price for a scrape with no listings and nothing else", function()
+      local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {} } } }
+      local c, where = p:buyCost(1, 3)
+      assert.is_nil(c); assert.is_nil(where)
+    end)
+  end)
 end)

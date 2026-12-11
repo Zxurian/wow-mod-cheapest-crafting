@@ -1,7 +1,9 @@
 -- Task list: generation from solved plans, and progress. Pure Lua: no WoW API calls.
 --
 --   step = { id, kind ("buy"|"mail"|"craft"|"await"), char, itemID, recipeID, quantity, crafts,
---            from, to, depth, plans = { recipeID, ... } }
+--            from, to, depth, plans = { recipeID, ... }, uses = { [recipeID] = perCraft }|nil }
+--   uses (buy steps): the buyer's own crafts that consume the item, so progress
+--   counts consumed items and a buy step doesn't un-tick once its items are used.
 --   ids (stable across regenerations so manual overrides survive):
 --     "buy:<char>:<itemID>"  "mail:<from>><to>:<itemID>"  "craft:<char>:<recipeID>"
 --     "await:<from>><to>:<itemID>"
@@ -36,6 +38,7 @@ function Tasks.generate(planned, ctx)
     local seen = false
     for _, p in ipairs(s.plans) do if p == planID then seen = true end end
     if not seen then s.plans[#s.plans + 1] = planID end
+    return s
   end
 
   -- Move qty of item from one character to another: mail from an owned character,
@@ -56,11 +59,17 @@ function Tasks.generate(planned, ctx)
   -- leftovers first, the rest to the current character's inventory (always feasible).
   local spare = {}
 
-  local function walk(node, holder, owner, planID)
+  local function walk(node, holder, owner, planID, parent)
     local item = node.itemID
     if node.choice ~= "craft" then
-      add("buy:" .. owner .. ":" .. item, { kind = "buy", char = owner, itemID = item },
-          node.needed, nil, node.depth, 0, planID)
+      local step = add("buy:" .. owner .. ":" .. item, { kind = "buy", char = owner, itemID = item },
+                       node.needed, nil, node.depth, 0, planID)
+      -- Bought items the buyer crafts with themselves disappear from their bags;
+      -- remember how many each craft uses so the buy step stays ticked.
+      if parent and parent.crafter == owner and parent.crafts > 0 then
+        step.uses = step.uses or {}
+        step.uses[parent.recipeID] = node.needed / parent.crafts
+      end
       deliver(owner, holder, item, node.needed, node.depth, PHASE_IN, planID)
       return
     end
@@ -79,7 +88,7 @@ function Tasks.generate(planned, ctx)
 
     if (node.crafts or 0) > 0 then
       local crafter = node.crafter
-      for _, c in ipairs(node.children or {}) do walk(c, crafter, owner, planID) end
+      for _, c in ipairs(node.children or {}) do walk(c, crafter, owner, planID, node) end
       if not guildies[crafter] then
         add("craft:" .. crafter .. ":" .. node.recipeID,
             { kind = "craft", char = crafter, recipeID = node.recipeID, itemID = item },
@@ -128,6 +137,9 @@ function Tasks.progress(step, obs)
     have = get(obs.counts, step.char, step.itemID)
     for _, byItem in pairs((obs.sent and obs.sent[step.char]) or {}) do
       have = have + (byItem[step.itemID] or 0)
+    end
+    for recipeID, perCraft in pairs(step.uses or {}) do
+      have = have + get(obs.crafted, step.char, recipeID) * perCraft
     end
   elseif step.kind == "mail" then
     have = get(obs.sent, step.from, step.to, step.itemID)

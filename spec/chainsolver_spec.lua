@@ -195,4 +195,23 @@ describe("ChainSolver loops, depth, inventory, crafters", function()
     local r = solve{ recipeID = 9001, quantity = 1, produced = produced }
     assert.equal(r.produced, produced); assert.equal(3, r.produced[9100])
   end)
+
+  it("prices bulk AH buys across the listings, not at the cheapest one (review fix)", function()
+    w.scrapes[2589] = { scannedAt = 0, listings = { { unitPrice = 1, quantity = 1 },
+                                                    { unitPrice = 100, quantity = 999 } } }
+    local r = solve{ recipeID = 3840, quantity = 10 }
+    local bolt = child(r.market, 2996)
+    assert.equal(3901, child(bolt, 2589).buyCost)
+    assert.equal("buy", bolt.choice)
+    assert.equal(700, r.market.craftCost)
+  end)
+
+  it("gives a leftover-aware full chain without inventory (review fix)", function()
+    local r = solve{ recipeID = 9005, quantity = 1, inventory = { [2589] = 50, [9100] = 9 } }
+    assert.equal(20, r.market.craftCost)
+    assert.equal(10, r.full.craftCost)
+    assert.equal(0, child(r.full, 9100).owned); assert.equal(1, child(r.full, 9100).crafts)
+    assert.equal(1, child(child(r.full, 9401), 9100).owned)  -- from the chain's own leftover
+    assert.is_nil(r.raw[2589]); assert.equal(6, r.remaining[9100])
+  end)
 end)
