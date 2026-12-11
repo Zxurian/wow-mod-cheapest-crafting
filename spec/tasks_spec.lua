@@ -1,0 +1,151 @@
+local H = require("spec.helper")
+local F = require("spec.fixtures")
+
+local ns = H.load("RecipeDB", "ChainSolver", "Plans", "Planner", "Tasks")
+
+local function ids(steps)
+  local out = {}
+  for i, s in ipairs(steps) do out[i] = s.id end
+  return out
+end
+
+local function find(steps, id)
+  for _, s in ipairs(steps) do if s.id == id then return s end end
+end
+
+describe("Tasks.generate", function()
+  local w, store
+  before_each(function()
+    w = F.world()
+    store = ns.Plans.newStore()
+  end)
+
+  local function generate(inventory)
+    local planned = ns.Planner.solveAll(store, w.db, w.ctx, w.ps, inventory or {})
+    return ns.Tasks.generate(planned, w.ctx)
+  end
+
+  it("main crafts everything", function()
+    ns.Plans.add(store, 3840, 1, {}, {}, "Main-R", 0)
+    local steps = generate()
+    assert.same({ "buy:Main-R:2320", "buy:Main-R:2589", "craft:Main-R:2963", "craft:Main-R:3840" }, ids(steps))
+    assert.equal(2, find(steps, "craft:Main-R:2963").crafts)
+    assert.equal(1, find(steps, "craft:Main-R:3840").crafts)
+    assert.equal(4, find(steps, "buy:Main-R:2589").quantity)
+    local buy = find(steps, "buy:Main-R:2589")
+    assert.equal("buy", buy.kind); assert.equal("Main-R", buy.char); assert.equal(2589, buy.itemID)
+    assert.same({3840}, buy.plans)
+  end)
+
+  it("routes an alt craft through mail and back", function()
+    w.db.known[2963] = { ["Alt-R"] = true }
+    ns.Plans.add(store, 3840, 1, {}, {}, "Main-R", 0)
+    local steps = generate()
+    assert.same({ "buy:Main-R:2320", "buy:Main-R:2589", "mail:Main-R>Alt-R:2589", "craft:Alt-R:2963",
+                  "mail:Alt-R>Main-R:2996", "craft:Main-R:3840" }, ids(steps))
+    local out = find(steps, "mail:Main-R>Alt-R:2589")
+    assert.equal(4, out.quantity); assert.equal("Main-R", out.from); assert.equal("Alt-R", out.to)
+    assert.equal("Main-R", out.char)
+    assert.equal(2, find(steps, "craft:Alt-R:2963").crafts)
+    assert.equal(2, find(steps, "mail:Alt-R>Main-R:2996").quantity)
+  end)
+
+  it("merges mail across plans", function()
+    w.db.known[2963] = { ["Alt-R"] = true }
+    ns.Plans.add(store, 3840, 1, {}, {}, "Main-R", 0)
+    ns.Plans.add(store, 3841, 1, {}, {}, "Main-R", 0)
+    local steps = generate()
+    local mail = find(steps, "mail:Main-R>Alt-R:2589")
+    assert.equal(8, mail.quantity); assert.same({3840, 3841}, mail.plans)
+    assert.equal(4, find(steps, "craft:Alt-R:2963").crafts)
+    assert.is_not_nil(find(steps, "craft:Main-R:3840")); assert.is_not_nil(find(steps, "craft:Main-R:3841"))
+  end)
+
+  it("sends inputs to a chosen guildie and awaits the result", function()
+    w.ctx.guildies = { ["Bob-R"] = { Tailoring = true } }
+    ns.Plans.add(store, 3840, 1, {}, { ["4307/2996"] = "Bob-R" }, "Main-R", 0)
+    local steps = generate()
+    assert.is_not_nil(find(steps, "mail:Main-R>Bob-R:2589"))
+    local await = find(steps, "await:Bob-R>Main-R:2996")
+    assert.equal(2, await.quantity); assert.equal("Main-R", await.char)
+    for _, s in ipairs(steps) do assert.is_nil(s.id:match("^craft:Bob%-R:")) end
+  end)
+
+  it("mails an owned intermediate from where it is to the alt who needs it", function()
+    -- Gadget (Main): 2x Widget crafted by Main (1 craft, 1 spare after Gear takes it),
+    -- Gear crafted by Alt needs 1 Widget -> the spare Widget is mailed Main -> Alt.
+    w.db.known[9006] = { ["Alt-R"] = true }
+    ns.Plans.add(store, 9005, 1, {}, {}, "Main-R", 0)
+    local steps = generate()
+    local m = find(steps, "mail:Main-R>Alt-R:9100")
+    assert.is_not_nil(m); assert.equal(1, m.quantity)
+    assert.is_not_nil(find(steps, "craft:Alt-R:9006"))
+    assert.equal(1, find(steps, "mail:Alt-R>Main-R:9401").quantity)
+  end)
+end)
+
+describe("Tasks progress", function()
+  local buy = { id = "buy:Main-R:2589", kind = "buy", char = "Main-R", itemID = 2589, quantity = 4 }
+  local mail = { id = "mail:Main-R>Alt-R:2589", kind = "mail", char = "Main-R", from = "Main-R",
+                 to = "Alt-R", itemID = 2589, quantity = 4 }
+  local craft = { id = "craft:Alt-R:2963", kind = "craft", char = "Alt-R", recipeID = 2963, itemID = 2996,
+                  quantity = 2, crafts = 2 }
+  local await = { id = "await:Bob-R>Main-R:2996", kind = "await", char = "Main-R", from = "Bob-R",
+                  to = "Main-R", itemID = 2996, quantity = 2 }
+
+  it("buy counts items already sent on", function()
+    local obs = { counts = { ["Main-R"] = { [2589] = 0 } },
+                  sent = { ["Main-R"] = { ["Alt-R"] = { [2589] = 4 } } } }
+    assert.same({4, true}, {ns.Tasks.progress(buy, obs)})
+  end)
+
+  it("buy counts bags", function()
+    assert.same({3, false}, {ns.Tasks.progress(buy, { counts = { ["Main-R"] = { [2589] = 3 } } })})
+  end)
+
+  it("mail shows partial progress", function()
+    local obs = { sent = { ["Main-R"] = { ["Alt-R"] = { [2589] = 2 } } } }
+    assert.same({2, false}, {ns.Tasks.progress(mail, obs)})
+  end)
+
+  it("craft compares crafted count with crafts", function()
+    assert.same({2, true}, {ns.Tasks.progress(craft, { crafted = { ["Alt-R"] = { [2963] = 2 } } })})
+    assert.same({0, false}, {ns.Tasks.progress(craft, {})})
+  end)
+
+  it("await ticks on receipt", function()
+    local obs = { received = { ["Main-R"] = { ["Bob-R"] = { [2996] = 2 } } } }
+    assert.same({2, true}, {ns.Tasks.progress(await, obs)})
+  end)
+
+  it("manual overrides win", function()
+    local obs = { sent = { ["Main-R"] = { ["Alt-R"] = { [2589] = 2 } } } }
+    assert.is_false(ns.Tasks.isDone(mail, obs, {}))
+    assert.is_true(ns.Tasks.isDone(mail, obs, { [mail.id] = true }))
+    local full = { sent = { ["Main-R"] = { ["Alt-R"] = { [2589] = 4 } } } }
+    assert.is_true(ns.Tasks.isDone(mail, full, nil))
+    assert.is_false(ns.Tasks.isDone(mail, full, { [mail.id] = false }))
+  end)
+
+  it("pendingFor counts only that character's open steps", function()
+    local steps = { buy, mail, craft, await }
+    assert.equal(1, ns.Tasks.pendingFor(steps, {}, {}, "Alt-R"))
+    assert.equal(3, ns.Tasks.pendingFor(steps, {}, {}, "Main-R"))
+    assert.equal(2, ns.Tasks.pendingFor(steps, {}, { [buy.id] = true }, "Main-R"))
+  end)
+
+  it("buy stays done after its items are used in the owner's own craft (review fix)", function()
+    local w = F.world()
+    local store = ns.Plans.newStore()
+    ns.Plans.add(store, 3840, 1, {}, {}, "Main-R", 0)
+    local steps = ns.Tasks.generate(ns.Planner.solveAll(store, w.db, w.ctx, w.ps, {}), w.ctx)
+    local buyLinen = find(steps, "buy:Main-R:2589")
+    local obs = { counts = { ["Main-R"] = { [2589] = 0, [2996] = 2, [2320] = 1 } },
+                  crafted = { ["Main-R"] = { [2963] = 2 } } }
+    assert.same({4, true}, {ns.Tasks.progress(buyLinen, obs)})
+    local half = { counts = { ["Main-R"] = { [2589] = 2 } }, crafted = { ["Main-R"] = { [2963] = 1 } } }
+    assert.same({4, true}, {ns.Tasks.progress(buyLinen, half)})
+    local none = { counts = { ["Main-R"] = { [2589] = 1 } }, crafted = { ["Main-R"] = { [2963] = 1 } } }
+    assert.same({3, false}, {ns.Tasks.progress(buyLinen, none)})
+  end)
+end)

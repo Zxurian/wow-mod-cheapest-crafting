@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: CheapestCrafting Debug Probe
+## Notes: Throwaway API probe for CheapestCrafting. Never packaged.
+## SavedVariables: CheapestCraftingDebugDB
+
+Probe.lua

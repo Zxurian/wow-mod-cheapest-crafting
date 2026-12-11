@@ -1,0 +1,75 @@
+-- Shopping list: Auction House / Vendor / Done sections, totals and the price label.
+-- Pure Lua: no WoW API calls. Crafted reagents never appear: only planned.raw does.
+local _, ns = ...
+
+local ShoppingList = {}
+ns.ShoppingList = ShoppingList
+
+-- Builder's call: a scrape this recent still counts as "Actual" prices.
+local DEFAULT_ACTUAL_MAX_AGE = 3600
+
+local function sortRows(rows)
+  table.sort(rows, function(a, b) return a.itemID < b.itemID end)
+end
+
+-- planned: Planner.solveAll result (uses raw + remaining); prices: PriceService;
+-- opts = { now, actualMaxAge = 3600 }.
+function ShoppingList.build(planned, prices, opts)
+  opts = opts or {}
+  local now = opts.now or 0
+  local maxAge = opts.actualMaxAge or DEFAULT_ACTUAL_MAX_AGE
+  local list = { ah = {}, vendor = {}, done = {}, vendorSubtotal = 0, ahTotal = 0, ahUnpriced = 0 }
+  local allActual = true
+
+  for itemID, need in pairs(planned.raw or {}) do
+    local have = (planned.remaining and planned.remaining[itemID]) or 0
+    local row = { itemID = itemID, need = need, have = have, toBuy = math.max(0, need - have),
+                  actual = false, short = false }
+    local unit, where = prices:buyUnit(itemID)
+    row.source = where or "ah"
+
+    if row.source == "vendor" then
+      local _, rec = prices:vendorUnit(itemID)
+      row.unitPrice = unit
+      row.cost = unit * row.toBuy
+      row.vendor, row.zone = rec.vendor, rec.zone
+    else
+      local scrape = prices:scrape(itemID)
+      local age = scrape and scrape.scannedAt and (now - scrape.scannedAt) or nil
+      if scrape and scrape.listings and age and age <= maxAge then
+        local cost, filled = ns.Listings.costFor(scrape.listings, row.toBuy)
+        local lowest
+        for _, l in ipairs(scrape.listings) do
+          if lowest == nil or l.unitPrice < lowest then lowest = l.unitPrice end
+        end
+        row.unitPrice, row.cost, row.actual = lowest, cost, true
+        row.short = filled < row.toBuy
+        row.ageSeconds = age
+      else
+        local ahUnit, _, ahAge = prices:ahUnit(itemID)
+        row.unitPrice = ahUnit
+        row.cost = prices:ahCost(itemID, row.toBuy)
+        row.ageSeconds = ahAge
+      end
+    end
+
+    if row.toBuy == 0 then
+      list.done[#list.done + 1] = row
+    elseif row.source == "vendor" then
+      list.vendor[#list.vendor + 1] = row
+      list.vendorSubtotal = list.vendorSubtotal + row.cost
+    else
+      list.ah[#list.ah + 1] = row
+      if row.cost == nil then
+        list.ahUnpriced = list.ahUnpriced + 1
+      else
+        list.ahTotal = list.ahTotal + row.cost
+      end
+      if not row.actual then allActual = false end
+    end
+  end
+
+  sortRows(list.ah); sortRows(list.vendor); sortRows(list.done)
+  list.label = allActual and "Actual Prices" or "Estimated Prices"
+  return list
+end

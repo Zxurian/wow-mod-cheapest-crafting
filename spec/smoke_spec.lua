@@ -1,0 +1,7 @@
+local H = require("spec.helper")
+describe("helper", function()
+  it("loads a Core module into ns", function()
+    local ns = H.load("Listings")
+    assert.is_table(ns.Listings)
+  end)
+end)
