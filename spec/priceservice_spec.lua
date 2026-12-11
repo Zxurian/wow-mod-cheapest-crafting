@@ -42,11 +42,11 @@ describe("PriceService", function()
       assert.same({10, "ah"}, {w.ps:buyUnit(2589)})
     end)
     it("vendor wins a tie", function()
-      w.vendor[2589] = { unitPrice = 10, vendor = "V", zone = "Z" }
+      w.vendor[2589] = { price = 10, lot = 1, vendor = "V", zone = "Z" }
       assert.same({10, "vendor"}, {w.ps:buyUnit(2589)})
     end)
     it("cheaper AH beats vendor", function()
-      w.vendor[2589] = { unitPrice = 11, vendor = "V", zone = "Z" }
+      w.vendor[2589] = { price = 11, lot = 1, vendor = "V", zone = "Z" }
       assert.same({10, "ah"}, {w.ps:buyUnit(2589)})
     end)
     it("unknown item gives nil, nil", function()
@@ -75,7 +75,7 @@ describe("PriceService", function()
       assert.same({28, "ah"}, {p:buyCost(1, 4)})
     end)
     it("compares the vendor total against the AH total; tie to vendor", function()
-      local p = ps{ vendor = { [1] = { unitPrice = 150 } }, scrapes = { [1] = { scannedAt = 0, listings = {
+      local p = ps{ vendor = { [1] = { price = 150, lot = 1 } }, scrapes = { [1] = { scannedAt = 0, listings = {
         {unitPrice=100,quantity=1},{unitPrice=300,quantity=10} } } } }
       assert.same({100, "ah"}, {p:buyCost(1, 1)})
       assert.same({300, "vendor"}, {p:buyCost(1, 2)})
@@ -84,6 +84,24 @@ describe("PriceService", function()
       local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {} } } }
       local c, where = p:buyCost(1, 3)
       assert.is_nil(c); assert.is_nil(where)
+    end)
+  end)
+
+  describe("vendor lots", function()
+    it("charges whole lots", function()
+      local p = ps{ vendor = { [159] = { price = 25, lot = 5 } }, scrapes = {} }
+      assert.equal(25, (p:vendorCost(159, 1)))
+      assert.equal(50, (p:vendorCost(159, 6)))
+      assert.equal(25, (p:vendorCost(159, 5)))
+      assert.equal(5, (p:vendorUnit(159)))
+      assert.is_nil((p:vendorCost(1, 3)))
+    end)
+
+    it("buyCost compares lot totals", function()
+      local p = ps{ vendor = { [159] = { price = 25, lot = 5 } },
+                    scrapes = { [159] = { scannedAt = 0, listings = { { unitPrice = 6, quantity = 100 } } } } }
+      assert.same({25, "vendor"}, {p:buyCost(159, 5)})
+      assert.same({6, "ah"}, {p:buyCost(159, 1)})
     end)
   end)
 end)
