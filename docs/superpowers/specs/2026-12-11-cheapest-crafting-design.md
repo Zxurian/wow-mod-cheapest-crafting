@@ -136,7 +136,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 
 ## 6. Delivery phases
 
-- **Phase 0 — API probe (throwaway, never shipped):** separate addon folder `CheapestCrafting_Debug` with `/ccdebug`, excluded from packaging. Reports `GetBuildInfo`/interface number; which of `C_AuctionHouse` vs Classic AH functions exist and work; `C_TradeSkillUI` recipe/schematic/slot functions and their return shapes; merchant and mail APIs; presence of TSM/Auctioneer/Auctionator APIs. The user runs it in game and returns output; the addon is then built against exactly that API.
+- **Phase 0 — API probe (throwaway, never shipped):** separate addon folder `CheapestCrafting_Debug` with `/ccdebug`, excluded from packaging. Reports `GetBuildInfo`/interface number; which of `C_AuctionHouse` vs Classic AH functions exist and work; `C_TradeSkillUI` recipe/schematic/slot functions and their return shapes; merchant and mail APIs; presence of TSM/Auctioneer/Auctionator APIs. **Unlearned recipes:** whether the profession recipe list (e.g. `C_TradeSkillUI.GetAllRecipeIDs`) includes recipes the character hasn't learned (with a learned flag), and whether their reagent schematics can be read. If both work, recipe data for unknown recipes (and for non-owned crafters' professions) comes from the game; if not, a bundled recipe dataset is considered, with its licence checked first. The user runs it in game and returns output; the addon is then built against exactly that API.
 - Later phases: left to the plan.
 
 ## 7. Decided by Claude (user may override)
