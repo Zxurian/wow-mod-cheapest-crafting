@@ -25,4 +25,6 @@ Core\Capture.lua
 Core\Obs.lua
 Core\PriceSources.lua
 Core\Session.lua
+Core\ChainView.lua
+Core\OptionsTable.lua
 Main.lua
