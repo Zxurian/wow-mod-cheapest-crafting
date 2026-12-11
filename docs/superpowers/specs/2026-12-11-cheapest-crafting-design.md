@@ -49,7 +49,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 
 | | Approach | Trade-off |
 |---|---|---|
-| **A (chosen)** | Ace3 (embedded via `.pkgmeta` externals) + pure-Lua core logic tested out of game with `busted`; vendor data from ForeverDB (required dependency); price sources behind one adapter interface | Small library footprint; options/DB/events for free; maths proven before in-game testing |
+| **A (chosen)** | Ace3 (embedded via `.pkgmeta` externals) + pure-Lua core logic tested out of game with `busted`; vendor data learned at merchants; price sources behind one adapter interface | Small library footprint; options/DB/events for free; maths proven before in-game testing |
 | B | Same split, no libraries | Nothing to ship, but hand-rolled options panel and SavedVariables handling |
 | C | Everything in-game, no external tests | Fastest start; every maths bug found in game |
 
@@ -100,7 +100,8 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - **Built-in AH prices** come only from (a) Shopping List scrapes and (b) passive capture of AH searches the user runs themselves. No full scans. Items with no price show "no price — scrape at AH".
 - Each price carries its age; stale prices are visibly marked. Scraped data persists until overwritten.
 - A Shopping List scrape always provides exact per-listing data and the "Actual Prices" total, even when a 3rd-party source is selected for estimates.
-- **Vendor prices:** vendor data (item, price, vendor, zone, faction, limited stock if known) comes from **ForeverDB**, a required dependency (user decision); observations at merchants the user visits correct/augment it.
+- **Vendor prices: learned only, nothing bundled** (user decision). Whenever any of the user's characters opens a merchant, the addon records each item sold: price, vendor name, zone, faction and limited stock if shown. The data is account-wide and updated on every visit. Items never seen at a vendor are priced from the AH only.
+  - Rejected: a library (none exists for Forever: Lib-ItemDB_VendorPrices1 is from 2008 and sell-price only), ForeverDB as a dependency (a full addon overhaul, not just data), and extracting VendorScout's GPL-3.0 data (would force GPL-3.0).
 
 ### 5.5 Auction House integration
 - **"Scrape Shopping List"** button: queries each AH item on the list; stores every listing (unit price, quantity) with a timestamp.
@@ -135,13 +136,12 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 
 ## 6. Delivery phases
 
-- **Phase 0 — API probe (throwaway, never shipped):** separate addon folder `CheapestCrafting_Debug` with `/ccdebug`, excluded from packaging. Reports `GetBuildInfo`/interface number; which of `C_AuctionHouse` vs Classic AH functions exist and work; `C_TradeSkillUI` recipe/schematic/slot functions and their return shapes; merchant and mail APIs; presence of TSM/Auctioneer/Auctionator APIs; ForeverDB's exposed API and the shape of its vendor records. The user runs it in game and returns output; the addon is then built against exactly that API.
+- **Phase 0 — API probe (throwaway, never shipped):** separate addon folder `CheapestCrafting_Debug` with `/ccdebug`, excluded from packaging. Reports `GetBuildInfo`/interface number; which of `C_AuctionHouse` vs Classic AH functions exist and work; `C_TradeSkillUI` recipe/schematic/slot functions and their return shapes; merchant and mail APIs; presence of TSM/Auctioneer/Auctionator APIs. The user runs it in game and returns output; the addon is then built against exactly that API.
 - Later phases: left to the plan.
 
 ## 7. Decided by Claude (user may override)
 
-- Addon name/folder: `CheapestCrafting`.
-- **ForeverDB is a required dependency** (user decision): `## Dependencies: ForeverDB` in the TOC, `required-dependencies` in `.pkgmeta`, and a Required Dependency relation on CurseForge so the CurseForge app installs it automatically. If ForeverDB is missing at runtime (manual installs), the addon shows a clear message rather than failing silently.
+- Addon name/folder: `CheapestCrafting`. No runtime dependencies beyond embedded libraries.
 - Libraries: AceAddon, AceDB, AceEvent, AceConsole, AceConfig/AceConfigDialog, LibStub, CallbackHandler.
 - Core logic (pricing maths, chain solver, rounding, plan merge/allocation, task generation/ticking) in pure Lua with no WoW API calls, tested with `busted` on Lua 5.1.
 - Profit after 5% AH cut; deposit ignored.
@@ -159,4 +159,4 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - SavedVariables schema and migrations.
 - Exact AH query pacing/throttling for scrapes.
 - Packaging pipeline (BigWigs packager via GitHub Actions or CurseForge).
-- How to adapt ForeverDB's vendor records into the price service (after Phase 0 reports its API). CraftLib (standalone recipe-data library) may also help with recipe data for non-owned crafters.
+- CraftLib (standalone recipe-data library) may also help with recipe data for non-owned crafters.
