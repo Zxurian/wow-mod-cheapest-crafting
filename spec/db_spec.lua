@@ -48,4 +48,16 @@ describe("DB", function()
     c.counts[1] = 3
     assert.equal(c, ns.DB.ensureChar(g, "Main-R")); assert.equal(3, g.chars["Main-R"].counts[1])
   end)
+
+  it("canonicalName matches known characters and guildies ignoring case", function()
+    local g = ns.DB.ensure({})
+    ns.DB.ensureChar(g, "Alt-Realm")
+    g.guildies["Bob-Other"] = {}
+    assert.equal("Alt-Realm", ns.DB.canonicalName(g, "alt", "Realm"))
+    assert.equal("Alt-Realm", ns.DB.canonicalName(g, "ALT-realm", "Realm"))
+    assert.equal("Bob-Other", ns.DB.canonicalName(g, "bob-other", "Realm"))
+    assert.equal("stranger-Realm", ns.DB.canonicalName(g, "stranger", "Realm"))
+    assert.is_nil(ns.DB.canonicalName(g, "", "Realm"))
+  end)
 end)
+

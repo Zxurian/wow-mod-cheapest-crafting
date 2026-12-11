@@ -55,3 +55,17 @@ function DB.ensureChar(global, charKey)
   end
   return c
 end
+
+-- normalizeName, then the matching key of an owned character or guildie when one
+-- matches ignoring case (players type "alt" for "Alt"); otherwise the normalized name.
+function DB.canonicalName(global, name, realm)
+  local key = DB.normalizeName(name, realm)
+  if key == nil then return nil end
+  local lower = key:lower()
+  for _, t in ipairs({ global.chars or {}, global.guildies or {} }) do
+    for k in pairs(t) do
+      if k:lower() == lower then return k end
+    end
+  end
+  return key
+end

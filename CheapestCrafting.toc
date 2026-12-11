@@ -30,3 +30,7 @@ Core\OptionsTable.lua
 Main.lua
 Game\Characters.lua
 Game\Professions.lua
+Game\Merchant.lua
+Game\Inventory.lua
+Game\Mail.lua
+Game\Crafting.lua
