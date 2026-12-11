@@ -1,0 +1,61 @@
+-- One place every window gets prices from. Pure Lua: no WoW API calls.
+-- Money is integer copper; an unknown price is nil, never 0.
+local _, ns = ...
+
+local PriceService = {}
+PriceService.__index = PriceService
+ns.PriceService = PriceService
+
+-- opts = { vendor = { [itemID] = { unitPrice, vendor, zone, faction, stock, seenAt } },
+--          scrapes = { [itemID] = { scannedAt, listings = { { unitPrice, quantity }, ... } } },
+--          adapter = function(itemID) -> copper|nil  (3rd-party source, optional),
+--          now = function() -> seconds }
+function PriceService.new(opts)
+  local self = setmetatable({}, PriceService)
+  self.vendor = opts.vendor or {}
+  self.scrapes = opts.scrapes or {}
+  self.adapter = opts.adapter
+  self.now = opts.now or function() return 0 end
+  return self
+end
+
+function PriceService:scrape(itemID)
+  return self.scrapes[itemID]
+end
+
+-- Returns copper|nil, source ("adapter"|"scrape"|nil), ageSeconds|nil.
+function PriceService:ahUnit(itemID)
+  if self.adapter then
+    local v = self.adapter(itemID)
+    if v ~= nil then return v, "adapter", nil end
+  end
+  local rec = self.scrapes[itemID]
+  if rec and rec.listings then
+    local best
+    for _, l in ipairs(rec.listings) do
+      if l.unitPrice and (best == nil or l.unitPrice < best) then best = l.unitPrice end
+    end
+    if best ~= nil then
+      local age = rec.scannedAt and (self.now() - rec.scannedAt) or nil
+      return best, "scrape", age
+    end
+  end
+  return nil, nil, nil
+end
+
+-- Returns copper|nil, vendorRecord|nil.
+function PriceService:vendorUnit(itemID)
+  local rec = self.vendor[itemID]
+  if rec and rec.unitPrice ~= nil then return rec.unitPrice, rec end
+  return nil, nil
+end
+
+-- Cheaper of vendor and AH; a tie goes to the vendor.
+-- Returns copper|nil, where ("vendor"|"ah"|nil).
+function PriceService:buyUnit(itemID)
+  local v = self:vendorUnit(itemID)
+  local a = self:ahUnit(itemID)
+  if v ~= nil and (a == nil or v <= a) then return v, "vendor" end
+  if a ~= nil then return a, "ah" end
+  return nil, nil
+end
