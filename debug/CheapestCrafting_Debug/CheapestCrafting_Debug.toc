@@ -1,0 +1,6 @@
+## Interface: 120105, 120100, 120001, 120000, 110207
+## Title: CheapestCrafting Debug Probe
+## Notes: Throwaway API probe for CheapestCrafting. Never packaged.
+## SavedVariables: CheapestCraftingDebugDB
+
+Probe.lua
