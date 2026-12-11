@@ -34,3 +34,4 @@ Game\Merchant.lua
 Game\Inventory.lua
 Game\Mail.lua
 Game\Crafting.lua
+UI\CraftChain.lua

@@ -4,9 +4,10 @@ local _, ns = ...
 local Money = {}
 ns.Money = Money
 
--- nil -> "no price"; zero units are left out; all zero -> "0c".
+-- nil -> "no price"; zero units are left out; all zero -> "0c"; a loss gets "-".
 function Money.format(copper)
   if copper == nil then return "no price" end
+  if copper < 0 then return "-" .. Money.format(-copper) end
   copper = math.floor(copper)
   local g = math.floor(copper / 10000)
   local s = math.floor((copper % 10000) / 100)
