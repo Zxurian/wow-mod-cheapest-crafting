@@ -100,7 +100,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - **Built-in AH prices** come only from (a) Shopping List scrapes and (b) passive capture of AH searches the user runs themselves. No full scans. Items with no price show "no price — scrape at AH".
 - Each price carries its age; stale prices are visibly marked. Scraped data persists until overwritten.
 - A Shopping List scrape always provides exact per-listing data and the "Actual Prices" total, even when a 3rd-party source is selected for estimates.
-- **Vendor prices:** vendor data (item, price, vendor, zone, faction, limited stock if known) comes from **ForeverDB**, a required dependency (user decision); observations at merchants the user visits correct/augment it..
+- **Vendor prices:** vendor data (item, price, vendor, zone, faction, limited stock if known) comes from **ForeverDB**, a required dependency (user decision); observations at merchants the user visits correct/augment it.
 
 ### 5.5 Auction House integration
 - **"Scrape Shopping List"** button: queries each AH item on the list; stores every listing (unit price, quantity) with a timestamp.
