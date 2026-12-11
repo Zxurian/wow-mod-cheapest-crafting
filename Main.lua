@@ -122,6 +122,12 @@ function App:Throttle(key, delay, fn)
   end)
 end
 
+-- Runs fn on the next frame: widget callbacks use it so a redraw never releases
+-- the widget whose handler is still running.
+function App:Later(fn)
+  C_Timer.After(0, fn)
+end
+
 function App:SelectRecipe(recipeID)
   if recipeID == nil or recipeID == self.selectedRecipeID then return end
   self.selectedRecipeID = recipeID

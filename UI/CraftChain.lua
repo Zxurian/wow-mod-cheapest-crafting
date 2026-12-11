@@ -84,7 +84,7 @@ function CraftChain:drawRow(scroll, row, byPath)
   if row.expandable then
     link(line, row.expanded and "[-]" or "[+]", 24, function()
       S.expanded[row.path] = not row.expanded
-      self:render()
+      App:Later(function() self:render() end)
     end)
   else
     label(line, "", 24)
@@ -109,7 +109,7 @@ function CraftChain:drawRow(scroll, row, byPath)
     local current = node.choice == "craft" and "Crafting" or "Buying"
     link(line, "[" .. current .. "]", 80, function()
       ns.ChainView.toggleChoice(S.choices, row)
-      self:render()
+      App:Later(function() self:render() end)
     end)
   end
 
@@ -120,7 +120,7 @@ function CraftChain:drawRow(scroll, row, byPath)
     link(line, GREY .. "by|r " .. who, 130, function()
       local candidates = crafterCandidates(node, holder)
       S.crafterChoices[row.path] = ns.ChainView.nextCrafter(candidates, S.crafterChoices[row.path])
-      self:render()
+      App:Later(function() self:render() end)
     end)
   end
 
@@ -151,7 +151,7 @@ function CraftChain:drawChain(container)
   qty:SetCallback("OnEnterPressed", function(_, _, value)
     local n = tonumber(value)
     S.quantity = (n and n >= 1) and math.floor(n) or 1
-    self:render()
+    App:Later(function() self:render() end)
   end)
   scroll:AddChild(qty)
 
@@ -201,17 +201,13 @@ function CraftChain:drawChain(container)
   add:SetCallback("OnClick", function()
     ns.Plans.add(App.global.store, recipeID, S.quantity, copy(S.choices), copy(S.crafterChoices), App.charKey, time())
     App:Say("Added " .. S.quantity .. " × " .. (recipe.name or recipeID) .. " to the shopping list")
-    App:SnapshotCounts()
+    App:Later(function() App:SnapshotCounts() end)
   end)
   scroll:AddChild(add)
 end
 
 function CraftChain:drawTasks(container)
-  if ns.TaskListView then
-    ns.TaskListView.render(container)
-  else
-    label(container, "Task List arrives in the next task")
-  end
+  ns.TaskListView.render(container)
 end
 
 function CraftChain:render()
