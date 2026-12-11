@@ -76,8 +76,15 @@ function ChainView.toggleChoice(choices, row)
 end
 
 -- Next crafter after current in candidates; nil after the last (back to the default).
-function ChainView.nextCrafter(candidates, current)
-  if current == nil then return candidates[1] end
+-- shown: the crafter on screen while there is no choice yet (the default pick), so
+-- the first click moves past it.
+function ChainView.nextCrafter(candidates, current, shown)
+  if current == nil then
+    for i, c in ipairs(candidates) do
+      if c == shown then return candidates[i + 1] end
+    end
+    return candidates[1]
+  end
   for i, c in ipairs(candidates) do
     if c == current then return candidates[i + 1] end
   end

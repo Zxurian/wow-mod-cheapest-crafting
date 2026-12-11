@@ -70,4 +70,16 @@ describe("Session", function()
     local c = ns.Session.chain(args{ recipeID = 3840, quantity = 1, inventory = { [2996] = 2 } })
     assert.equal(50, c.profit.fullChainCost); assert.equal(0, c.result.actual.children[1].crafts)
   end)
+
+  it("adding the first plan clears observations made before it", function()
+    ns.Obs.addCrafted(g.obs, "Main-R", 2963, 20)
+    g.overrides["craft:Main-R:2963"] = true
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0)
+    assert.same(ns.Obs.new(), g.obs); assert.same({}, g.overrides)
+    assert.equal(1, g.store.plans[3840].quantity)
+    ns.Obs.addCrafted(g.obs, "Main-R", 2963, 2)
+    ns.Session.addPlan(g, 3841, 1, {}, {}, "Main-R", 0)
+    assert.equal(2, g.obs.crafted["Main-R"][2963])
+  end)
 end)
+

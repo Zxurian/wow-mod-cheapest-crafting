@@ -64,3 +64,38 @@ function Obs.resetIfIdle(global)
   global.overrides = {}
   return true
 end
+
+-- Inbox takes are confirmed by the bags: the request alone may fail (bags full).
+--   pending = { [itemID] = { before = bagCount, entries = { { from, n }, ... } } }
+-- expectReceipt records a requested take; before is the bag count at the first request.
+function Obs.expectReceipt(pending, itemID, bagCount, from, n)
+  local p = pending[itemID]
+  if not p then
+    p = { before = bagCount, entries = {} }
+    pending[itemID] = p
+  end
+  p.entries[#p.entries + 1] = { from = from, n = n }
+  return pending
+end
+
+-- counts = { [itemID] = bag count now }. Records what arrived, in request order, and
+-- returns what is still waiting.
+function Obs.settleReceipts(obs, char, pending, counts)
+  local left = {}
+  for itemID, p in pairs(pending) do
+    local gained = math.max(0, (counts[itemID] or 0) - p.before)
+    local rest = {}
+    for _, e in ipairs(p.entries) do
+      local take = math.min(gained, e.n)
+      if take > 0 then
+        Obs.addReceived(obs, char, e.from, itemID, take)
+        gained = gained - take
+      end
+      if e.n - take > 0 then rest[#rest + 1] = { from = e.from, n = e.n - take } end
+    end
+    if #rest > 0 then
+      left[itemID] = { before = math.max(p.before, counts[itemID] or 0), entries = rest }
+    end
+  end
+  return left
+end

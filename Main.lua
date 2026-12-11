@@ -73,11 +73,14 @@ function App:Inventory()
   return inv
 end
 
--- Item name, or nil while the client hasn't loaded the item (asks it to).
+-- Item name, or nil while the client hasn't loaded the item (asks it to; the windows
+-- redraw when one of these arrives).
+local awaitingNames = {}
 function App:NameOf(itemID)
   local name = C_Item.GetItemInfo(itemID)
-  if name == nil and C_Item.RequestLoadItemDataByID then
-    C_Item.RequestLoadItemDataByID(itemID)
+  if name == nil then
+    awaitingNames[itemID] = true
+    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
   end
   return name
 end
@@ -140,11 +143,14 @@ function App:SafeRegister(obj, event, handler)
   return ok
 end
 
--- Item names load asynchronously: redraw once they arrive.
+-- Item names load asynchronously: redraw once one a window asked for arrives (not on
+-- every item the game loads).
 App:OnEnableDo(function(app)
   local watcher = {}
   LibStub("AceEvent-3.0"):Embed(watcher)
-  app:SafeRegister(watcher, "GET_ITEM_INFO_RECEIVED", function()
+  app:SafeRegister(watcher, "GET_ITEM_INFO_RECEIVED", function(_, itemID)
+    if itemID == nil or not awaitingNames[itemID] then return end
+    awaitingNames[itemID] = nil
     app:Throttle("itemInfo", 0.5, function() app:Refresh() end)
   end)
 end)

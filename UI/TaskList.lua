@@ -126,6 +126,7 @@ function TaskWindow:Show()
     f:SetWidth(560)
     f:SetHeight(480)
     f:SetCallback("OnClose", function() end)
+    f.frame:SetFrameStrata("HIGH")  -- AceGUI uses FULLSCREEN_DIALOG; stay below the game's popups
     self.widget = f
   end
   self.widget:Show()

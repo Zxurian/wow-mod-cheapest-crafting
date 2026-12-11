@@ -27,6 +27,20 @@ local function onSendMail(recipient)
   pending = (any and to) and { to = to, items = items } or nil
 end
 
+-- Inbox takes are only requests (they fail with full bags): remember what was asked
+-- for and the bag count then; record it when it shows up in the bags.
+local RECEIPT_WAIT = 10   -- seconds a requested take may take to arrive
+local receipts = {}
+local receiptsGen = 0
+
+local function settleReceipts()
+  if next(receipts) == nil then return end
+  local counts = {}
+  for itemID in pairs(receipts) do counts[itemID] = C_Item.GetItemCount(itemID, false) end
+  receipts = ns.Obs.settleReceipts(App.global.obs, App.charKey, receipts, counts)
+  App:Refresh()
+end
+
 local function recordTaken(index, attachIndex)
   local sender = select(3, GetInboxHeaderInfo(index))
   local from = ns.DB.canonicalName(App.global, sender, GetNormalizedRealmName())
@@ -38,11 +52,17 @@ local function recordTaken(index, attachIndex)
     local _, itemID, _, count = GetInboxItem(index, a)
     if type(itemID) ~= "number" then itemID = itemIDFromLink(GetInboxItemLink(index, a)) end
     if itemID and count and count > 0 then
-      ns.Obs.addReceived(App.global.obs, App.charKey, from, itemID, count)
+      ns.Obs.expectReceipt(receipts, itemID, C_Item.GetItemCount(itemID, false), from, count)
       any = true
     end
   end
-  if any then App:Refresh() end
+  if any then
+    receiptsGen = receiptsGen + 1
+    local mine = receiptsGen
+    C_Timer.After(RECEIPT_WAIT, function()
+      if mine == receiptsGen then receipts = {} end
+    end)
+  end
 end
 
 local function hasPendingMailSteps()
@@ -67,6 +87,7 @@ App:OnEnableDo(function(app)
     app:Refresh()
   end)
   app:SafeRegister(Mail, "MAIL_FAILED", function() pending = nil end)
+  app:SafeRegister(Mail, "BAG_UPDATE_DELAYED", settleReceipts)
   app:SafeRegister(Mail, "MAIL_SHOW", function()
     if app.ShowTaskList and hasPendingMailSteps() then app:ShowTaskList() end
   end)

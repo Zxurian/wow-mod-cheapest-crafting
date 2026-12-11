@@ -107,4 +107,12 @@ describe("ChainView helpers", function()
     assert.equal("Alt-R", ns.ChainView.nextCrafter(c, "Gone-R"))
     assert.is_nil(ns.ChainView.nextCrafter({}, nil))
   end)
+
+  it("nextCrafter's first click moves past the crafter already shown", function()
+    local c = { "Main-R", "Alt-R" }
+    assert.equal("Alt-R", ns.ChainView.nextCrafter(c, nil, "Main-R"))
+    assert.is_nil(ns.ChainView.nextCrafter(c, "Alt-R", "Main-R"))
+    assert.is_nil(ns.ChainView.nextCrafter({ "Main-R" }, nil, "Main-R"))
+    assert.equal("Main-R", ns.ChainView.nextCrafter(c, nil, nil))
+  end)
 end)

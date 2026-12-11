@@ -14,6 +14,7 @@ function ChangelogWindow:Show(entries)
     f:SetWidth(520)
     f:SetHeight(420)
     f:SetCallback("OnClose", function() end)
+    f.frame:SetFrameStrata("HIGH")  -- AceGUI uses FULLSCREEN_DIALOG; stay below the game's popups
     self.widget = f
   end
   self.widget:Show()

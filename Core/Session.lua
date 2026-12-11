@@ -45,3 +45,10 @@ function Session.chain(a)
   local sell = { unit = unit, source = source, age = age }
   return { result = result, profit = ns.Profit.compute(result.full, recipe, unit), sell = sell }
 end
+
+-- Adds (or adds to) a plan. Observations and manual ticks made while no plan was
+-- active are cleared first, so earlier crafts and mail don't pre-tick new steps.
+function Session.addPlan(global, recipeID, quantity, choices, crafterChoices, owner, now)
+  ns.Obs.resetIfIdle(global)
+  return ns.Plans.add(global.store, recipeID, quantity, choices, crafterChoices, owner, now)
+end
