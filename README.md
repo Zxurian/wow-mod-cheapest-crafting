@@ -16,14 +16,37 @@ Crafting removes that friction in three steps:
 
 ## Status
 
-Version 0.1.0 contains the core calculations only (tested out of game). The in-game
-windows, data capture and Auction House features arrive in the next releases, once
-the WoW: Forever API has been confirmed with the debug probe below.
+Version 0.2.0 is the first version that runs in game: it records your characters,
+professions, recipes, vendors, bags/bank, mail and crafts; prices through TSM,
+Auctionator, Auctioneer or its own data; and shows the Craft Chain, Shopping List and
+Task List windows, Options, a minimap button and this changelog on update.
+
+Still to come (next release): the Auction House **Scrape Shopping List** button, passive
+capture of your own AH searches, **Buy next** with the price guard, and the vendor
+**Buy all from this vendor** button. Until then Auction House prices come from the
+selected 3rd-party price source.
 
 ## Install
 
-Copy the `CheapestCrafting` folder into `World of Warcraft/<flavour>/Interface/AddOns/`.
-Release packages include the Ace3 libraries; a plain checkout of this repository does not.
+From a release package: copy the `CheapestCrafting` folder into
+`World of Warcraft/<flavour>/Interface/AddOns/`. Release packages include the Ace3 libraries.
+
+From a checkout of this repository (needs `git`):
+
+```sh
+make libs                                                     # Ace3 into ./Libs
+make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
+```
+
+`make install` replaces `<WOW_ADDONS>/CheapestCrafting` with the addon files only.
+
+## Usage
+
+- Open a profession: the **Craft Chain** window opens beside it for the selected recipe.
+- `/cc` — Task List · `/cc list` — Shopping List · `/cc options` — Options ·
+  `/cc changelog` — changelog.
+- Minimap button: left-click Task List, right-click Shopping List, drag to move.
+- Options are also under the game's AddOns settings as **Cheapest Crafting**.
 
 ## Development
 
@@ -32,11 +55,16 @@ Requires `python3`, `curl` and a C compiler. Everything installs locally into `.
 
 ```sh
 make setup      # Lua 5.1 + LuaRocks + busted into ./.lua
-make test       # run the test suite (busted)
+make test       # compile-check every addon Lua file, then run the test suite (busted)
+make check      # compile check only
+make libs       # Ace3 into ./Libs (from GitHub)
+make install WOW_ADDONS=/path/to/Interface/AddOns
 make changelog  # regenerate Changelog.lua from CHANGELOG.md
 ```
 
-- `Core/` is pure Lua 5.1 with no WoW API calls, so it can be tested out of game.
+- `Core/` is pure Lua 5.1 with no WoW API calls, so it can be tested out of game (a test
+  enforces it). `Game/` (event capture), `UI/` (AceGUI windows) and `Main.lua` (the
+  AceAddon) run only in game.
 - `CHANGELOG.md` is the source of truth for the in-game changelog; after editing it,
   run `make changelog`. A test fails if the two disagree.
 - Libraries (Ace3) are pulled in by the packager from `.pkgmeta` and are not committed.

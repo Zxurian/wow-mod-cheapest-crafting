@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Cheapest Crafting
-## Version: 0.1.0
+## Version: 0.2.0
 ## Author: zxurian
 ## Notes: Finds the cheapest way to craft anything and walks you through it.
 ## SavedVariables: CheapestCraftingDB
@@ -38,3 +38,5 @@ UI\CraftChain.lua
 UI\ShoppingList.lua
 UI\TaskList.lua
 UI\Minimap.lua
+UI\Options.lua
+UI\Changelog.lua
