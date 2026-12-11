@@ -1,7 +1,7 @@
 # CheapestCrafting — Design
 
 Date: 2026-12-11
-Target client: **WoW: Forever** (Classic-era content on the modern/Mainline client, reported 12.1.5 API)
+Target client: **WoW: Forever** (Classic-era content on the modern/Mainline client). Probe-confirmed: version 1.60.1, build 71346, `## Interface: 16001`, Mainline APIs (see §6 Phase 0 results).
 
 ## 1. Intent and why
 
@@ -39,7 +39,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 
 ## 3. Constraints
 
-- **Forever API is not fully known.** It is reported to run Mainline APIs (`C_TradeSkillUI`, `C_Item`, etc.), but whether the AH uses Mainline `C_AuctionHouse` (commodities) or Classic `QueryAuctionItems` is unconfirmed. See §6 Phase 0.
+- **Forever API (confirmed by the Phase 0 probe):** Mainline APIs only — `C_AuctionHouse` commodity search/buy, `C_TradeSkillUI`, `C_MerchantFrame`, `C_Container`, `C_Item`, `C_Bank`. The Classic AH/trade-skill functions and the old globals `GetItemInfo`, `GetItemCount`, `GetMerchantItemInfo` do not exist. See §6.
 - **Hardware-event rule:** every AH/vendor purchase must come from a user click. One click = one purchase action (Mainline commodity buys may also need start+confirm within that click flow).
 - **SavedVariables** are account-wide (or per-character) and written on logout/reload — this is how state passes between characters.
 - Recipe details for a profession are generally only readable while that profession window is open; at login only the profession list/levels are cheaply available.
@@ -93,6 +93,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - Header label: **"Estimated Prices"** unless the items have been scraped, then **"Actual Prices"**.
 - AH total walks the scraped listings cheapest-first by quantity (need 30 Silk; 10 @ 1s + 20 @ 2s = 50s).
 - Vendor items show vendor name and zone (from vendor data).
+- Vendors sell in lots (e.g. 5 water for 25c): a vendor buy of N costs `ceil(N / lot) × lot price`. Only vendors of the current character's faction (or neutral) are used.
 
 ### 5.4 Pricing
 - One price service used by every window.
@@ -100,7 +101,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - **Built-in AH prices** come only from (a) Shopping List scrapes and (b) passive capture of AH searches the user runs themselves. No full scans. Items with no price show "no price — scrape at AH".
 - Each price carries its age; stale prices are visibly marked. Scraped data persists until overwritten.
 - A Shopping List scrape always provides exact per-listing data and the "Actual Prices" total, even when a 3rd-party source is selected for estimates.
-- **Vendor prices: learned only, nothing bundled** (user decision). Whenever any of the user's characters opens a merchant, the addon records each item sold: price, vendor name, zone, faction and limited stock if shown. The data is account-wide and updated on every visit. Items never seen at a vendor are priced from the AH only.
+- **Vendor prices: learned only, nothing bundled** (user decision). Whenever any of the user's characters opens a merchant, the addon records each item sold: lot price, lot size, vendor name, zone, faction and limited stock if shown. Items with an extended (currency/token) cost are not recorded. The data is account-wide and updated on every visit. Items never seen at a vendor are priced from the AH only.
   - Rejected: a library (none exists for Forever: Lib-ItemDB_VendorPrices1 is from 2008 and sell-price only), ForeverDB as a dependency (a full addon overhaul, not just data), and extracting VendorScout's GPL-3.0 data (would force GPL-3.0).
 
 ### 5.5 Auction House integration
@@ -119,9 +120,15 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 
 ### 5.7 Character & profession tracking
 - At login and whenever a profession window opens, record the character's professions, skill levels and known recipes (with reagent schematics) to account-wide data.
+- **Recipe data comes from the game, including unlearned recipes** (probe: Tailoring lists 472 recipes, 16 learned, with readable schematics for all). Opening a profession on any character records every recipe of that profession; only learned ones are marked known for that character. No bundled recipe dataset. Recipes without an output item (e.g. enchants) are skipped; only required basic reagent slots count. A linked or guild profession window never marks recipes known.
+- Non-owned crafters can only be used for professions whose recipes have been recorded (some owned character has opened that profession).
+- **Crafts** are detected from `UNIT_SPELLCAST_SUCCEEDED` (player) where the spell ID is a recorded recipe ID (`TRADE_SKILL_CRAFT_RESULT` does not exist on Forever).
+- **Mail:** `MAIL_SEND_SUCCESS` has no payload, so the recipient and attachments are captured when Send is pressed (hook on `SendMail`, attachments read from the send slots) and committed on `MAIL_SEND_SUCCESS`, dropped on `MAIL_FAILED`. Items taken from the inbox are recorded with their sender. Names are stored as `Name-Realm`.
+- **Bag/bank counts** for items in active plans are snapshotted per character (bags live, bank as last seen) and feed both planning (current character) and task ticking (all characters).
+- Task-progress observations (sent / received / crafted counts) are reset when the last active plan is removed.
 
 ### 5.8 Options (Ace3 config)
-- **Professions to Include:** one checkbox per crafting profession; grey text naming which characters have it; tooltip listing them. When a character with a profession logs in (addon enabled), that profession is auto-ticked and the character is listed.
+- **Professions to Include:** one checkbox per crafting profession; grey text naming which characters have it; tooltip listing them. When a character with a profession logs in (addon enabled), that profession is auto-ticked and the character is listed. *(Auto-tick happens the first time that character–profession pair is seen, so a later untick sticks.)*
 - **Non-owned crafters:** add character name + profession(s); used only when chosen per line.
 - **Price source** dropdown (auto-defaults to detected TSM/Auctioneer/etc.).
 - **Price guard %** (default 20).
@@ -137,12 +144,13 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 ## 6. Delivery phases
 
 - **Phase 0 — API probe (throwaway, never shipped):** separate addon folder `CheapestCrafting_Debug` with `/ccdebug`, excluded from packaging. Reports `GetBuildInfo`/interface number; which of `C_AuctionHouse` vs Classic AH functions exist and work; `C_TradeSkillUI` recipe/schematic/slot functions and their return shapes; merchant and mail APIs; presence of TSM/Auctioneer/Auctionator APIs. **Unlearned recipes:** whether the profession recipe list (e.g. `C_TradeSkillUI.GetAllRecipeIDs`) includes recipes the character hasn't learned (with a learned flag), and whether their reagent schematics can be read. If both work, recipe data for unknown recipes (and for non-owned crafters' professions) comes from the game; if not, a bundled recipe dataset is considered, with its licence checked first. The user runs it in game and returns output; the addon is then built against exactly that API.
+- **Phase 0 results (probe run 2026-12-11):** `GetBuildInfo()` → `1.60.1`, `71346`, interface `16001`. AH: `C_AuctionHouse.SendSearchQuery(MakeItemKey(id), {}, true)` → `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)`; `GetCommoditySearchResultInfo(id, i)` → `{ unitPrice, quantity, auctionID, ... }`. Professions: `C_TradeSkillUI.GetAllRecipeIDs` lists learned and unlearned recipes; `GetRecipeInfo(id).learned`; `GetRecipeSchematic(id, false)` → `{ outputItemID, quantityMin, quantityMax, reagentSlotSchematics = { { required, reagentType, quantityRequired, reagents = { { itemID } } } } }`; `GetBaseProfessionInfo()` → `{ professionName, skillLevel, maxSkillLevel }`; `GetTradeSkillLine` absent. Merchant: `C_MerchantFrame.GetItemInfo(i)` → `{ name, price, stackCount, numAvailable (-1 = unlimited), hasExtendedCost, isPurchasable }`; `GetMerchantItemID(i)`. Items: `C_Item.GetItemInfo` (14th return = bindType), `C_Item.GetItemCount(id, includeBank)`. Events: `MAIL_SHOW`, `MAIL_SEND_SUCCESS` (no args), `BANKFRAME_OPENED`, `BAG_UPDATE_DELAYED`, `UNIT_SPELLCAST_SUCCEEDED(unit, castGUID, spellID)`; `AUCTION_ITEM_LIST_UPDATE` and `TRADE_SKILL_CRAFT_RESULT` do not exist. 3rd party: TSM (`TSM_API.GetCustomPriceValue`) present; Auctionator, Auctioneer absent.
 - Later phases: left to the plan.
 
 ## 7. Decided by Claude (user may override)
 
 - Addon name/folder: `CheapestCrafting`. No runtime dependencies beyond embedded libraries.
-- Libraries: AceAddon, AceDB, AceEvent, AceConsole, AceConfig/AceConfigDialog, LibStub, CallbackHandler.
+- Libraries: AceAddon, AceDB, AceEvent, AceConsole, AceGUI, AceConfig/AceConfigDialog, LibStub, CallbackHandler. The minimap button is hand-built (no LibDBIcon).
 - Core logic (pricing maths, chain solver, rounding, plan merge/allocation, task generation/ticking) in pure Lua with no WoW API calls, tested with `busted` on Lua 5.1.
 - Profit after 5% AH cut; deposit ignored.
 - Passive capture of user-initiated AH searches into built-in prices.
