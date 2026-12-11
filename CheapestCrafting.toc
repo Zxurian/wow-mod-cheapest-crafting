@@ -21,5 +21,6 @@ Core\Versioning.lua
 Core\Money.lua
 Core\DB.lua
 Core\VendorDB.lua
+Core\Capture.lua
 Core\Obs.lua
 Main.lua
