@@ -1,4 +1,4 @@
-## Interface: 120105
+## Interface: 16001
 ## Title: Cheapest Crafting
 ## Version: 0.1.0
 ## Author: zxurian
@@ -6,6 +6,7 @@
 ## SavedVariables: CheapestCraftingDB
 ## OptionalDeps: TradeSkillMaster, Auctionator, Auc-Advanced
 
+embeds.xml
 Changelog.lua
 Core\Listings.lua
 Core\PriceService.lua
@@ -17,3 +18,4 @@ Core\Planner.lua
 Core\ShoppingList.lua
 Core\Tasks.lua
 Core\Versioning.lua
+Main.lua
