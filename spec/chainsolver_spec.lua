@@ -84,3 +84,115 @@ describe("ChainSolver market pass", function()
     assert.equal("buy", bolt.choice); assert.equal("noprice", bolt.flag)
   end)
 end)
+
+local function deepestNode(node)
+  local best = node
+  for _, c in ipairs(node.children or {}) do
+    local d = deepestNode(c)
+    if d.depth > best.depth then best = d end
+  end
+  return best
+end
+
+describe("ChainSolver loops, depth, inventory, crafters", function()
+  before_each(function() w = F.world() end)
+
+  it("marks a loop and treats it as buy-only", function()
+    local r = solve{ recipeID = 9002, quantity = 1 }
+    local b = child(r.market, 9201); local a = child(b, 9200)
+    assert.equal("loop", a.flag); assert.equal("buy", a.choice); assert.same({}, a.children)
+  end)
+
+  it("stops at maxDepth", function()
+    -- item 10000+i is made from 1x item 10000+i+1 by recipe 20000+i, i = 0..13
+    for i = 0, 13 do
+      w.db.recipes[20000 + i] = { recipeID = 20000 + i, name = "Deep " .. i, profession = "Alchemy",
+        output = { itemID = 10000 + i, min = 1, max = 1 },
+        slots = { { quantity = 1, items = { 10000 + i + 1 } } } }
+      w.db.known[20000 + i] = { ["Main-R"] = true }
+    end
+    local chainTop = 20000
+    local deepest = deepestNode(solve{ recipeID = chainTop, quantity = 1 }.market)
+    assert.equal(12, deepest.depth); assert.equal("depth", deepest.flag)
+    assert.equal("buy", deepest.choice); assert.same({}, deepest.children)
+  end)
+
+  it("nil buy price is never treated as free", function()
+    w.scrapes[2589] = nil
+    local r = solve{ recipeID = 3840, quantity = 1 }
+    assert.equal("buy", child(r.market, 2996).choice); assert.equal(70, r.market.craftCost)
+    w.scrapes[2996] = nil
+    assert.is_nil(solve{ recipeID = 3840, quantity = 1 }.market.craftCost)
+  end)
+
+  it("uses owned intermediates in the actual pass only", function()
+    local r = solve{ recipeID = 3840, quantity = 1, inventory = { [2996] = 1 } }
+    assert.equal(2, child(r.market, 2996).crafts)
+    local bolt = child(r.actual, 2996)
+    assert.equal(1, bolt.owned); assert.equal(1, bolt.crafts); assert.equal(2, r.raw[2589])
+    assert.equal(0, r.remaining[2996] or 0)
+  end)
+
+  it("never applies inventory at the root", function()
+    local r = solve{ recipeID = 3840, quantity = 1, inventory = { [4307] = 5 } }
+    assert.equal(0, r.actual.owned); assert.equal(1, r.actual.crafts)
+    assert.equal(5, r.remaining[4307])
+  end)
+
+  it("fully owned intermediate needs no children", function()
+    local r = solve{ recipeID = 3840, quantity = 1, inventory = { [2996] = 5 } }
+    local bolt = child(r.actual, 2996)
+    assert.equal(2, bolt.owned); assert.equal(0, bolt.crafts); assert.same({}, bolt.children)
+    assert.is_nil(r.raw[2589]); assert.equal(3, r.remaining[2996])
+  end)
+
+  it("does not mutate the caller's inventory", function()
+    local inv = { [2996] = 1 }
+    solve{ recipeID = 3840, quantity = 1, inventory = inv }
+    assert.equal(1, inv[2996])
+  end)
+
+  it("leaves raw leaves un-deducted for the shopping list", function()
+    local r = solve{ recipeID = 3840, quantity = 1, inventory = { [2589] = 3 } }
+    assert.equal(4, r.raw[2589]); assert.equal(3, r.remaining[2589])
+  end)
+
+  it("reuses leftovers within a chain", function()
+    -- 9005: slot 1 needs 2x Widget -> 1 craft makes 3, 1 left over;
+    -- slot 2 Gear needs 1x Widget -> taken from that leftover, no second Widget craft
+    local r = solve{ recipeID = 9005, quantity = 1 }
+    assert.equal(1, r.raw[2589]); assert.equal(0, r.leftovers[9100] or 0)
+    assert.equal(0, child(child(r.actual, 9401), 9100).crafts)
+  end)
+
+  it("reports unused craft surplus as leftovers", function()
+    local r = solve{ recipeID = 9001, quantity = 10 }
+    assert.equal(2, r.leftovers[9100])
+    local g = solve{ recipeID = 9006, quantity = 1 }
+    assert.equal(2, g.leftovers[9100])
+  end)
+
+  it("buys a bought intermediate as a raw item", function()
+    local r = solve{ recipeID = 3840, quantity = 1, choices = { ["4307/2996"] = "buy" } }
+    assert.equal(2, r.raw[2996]); assert.is_nil(r.raw[2589])
+  end)
+
+  it("routes crafting to an alt that knows the recipe", function()
+    w.db.known[2963] = { ["Alt-R"] = true }
+    assert.equal("Alt-R", child(solve{ recipeID = 3840, quantity = 1 }.actual, 2996).crafter)
+  end)
+
+  it("uses a guildie only when chosen", function()
+    w.db.known[2963] = {}; w.ctx.guildies = { ["Bob-R"] = { Tailoring = true } }
+    local auto = child(solve{ recipeID = 3840, quantity = 1 }.actual, 2996)
+    assert.equal("buy", auto.choice); assert.same({"Bob-R"}, auto.guildies)
+    local chosen = child(solve{ recipeID = 3840, quantity = 1, crafterChoices = { ["4307/2996"] = "Bob-R" } }.actual, 2996)
+    assert.equal("Bob-R", chosen.crafter); assert.equal("craft", chosen.choice)
+  end)
+
+  it("threads a produced tally through args and result", function()
+    local produced = { [9100] = 1 }
+    local r = solve{ recipeID = 9001, quantity = 1, produced = produced }
+    assert.equal(r.produced, produced); assert.equal(3, r.produced[9100])
+  end)
+end)
