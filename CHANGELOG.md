@@ -3,6 +3,10 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.2.3] - 2026-12-12
+- Characters are now known by their full First Last name, as WoW: Forever names them (realms are only rulesets there). Data saved under "Name-" or "Name-Realm" by earlier versions moves to the full name automatically at login.
+- Adding a crafter in Options asks for "First Last"; mail typed to an alt's first name is matched when only one known character has it.
+
 ## [0.2.2] - 2026-12-12
 - Fixed characters showing as "Name-" (no realm) in Options and elsewhere; data saved under the broken name is moved to the full Name-Realm automatically at login.
 

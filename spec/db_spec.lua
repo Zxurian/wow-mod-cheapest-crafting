@@ -130,5 +130,54 @@ describe("DB", function()
       assert.is_false(ns.DB.repairCharKey(g, "Xandai", "Xandai-"))
     end)
   end)
+
+  describe("regionally unique names (WoW: Forever)", function()
+    it("keys a character by first name and surname, never a realm", function()
+      assert.equal("Xandai Xikar", ns.DB.playerKey{ name = "Xandai", surname = "Xikar", realm = "Realm6927", regional = true })
+      assert.equal("Xandai", ns.DB.playerKey{ name = "Xandai", surname = "", regional = true })
+      assert.equal("Xandai", ns.DB.playerKey{ name = "Xandai", regional = true })
+      assert.equal("Xandai-R", ns.DB.playerKey{ name = "Xandai", surname = "Xikar", realm = "R", regional = false })
+    end)
+
+    it("normalizes typed names without adding a realm", function()
+      assert.equal("Bob Smith", ns.DB.normalizeName("  Bob   Smith ", "R", true))
+      assert.equal("Bob", ns.DB.normalizeName("Bob", "R", true))
+      assert.is_nil(ns.DB.normalizeName(" ", "R", true))
+    end)
+
+    it("matches typed names to owned characters by full name or unique first name", function()
+      local g = ns.DB.ensure({})
+      ns.DB.ensureChar(g, "Xandai Xikar")
+      ns.DB.ensureChar(g, "Xylos Xikar")
+      g.guildies["Deyuz Doomcaller"] = {}
+      assert.equal("Xandai Xikar", ns.DB.canonicalName(g, "xandai xikar", "R", true))
+      assert.equal("Xylos Xikar", ns.DB.canonicalName(g, "xylos", "R", true))
+      assert.equal("Deyuz Doomcaller", ns.DB.canonicalName(g, "Deyuz", "R", true))
+      assert.equal("Stranger", ns.DB.canonicalName(g, "Stranger", "R", true))
+      ns.DB.ensureChar(g, "Xylos Other")
+      assert.equal("Xylos", ns.DB.canonicalName(g, "Xylos", "R", true))  -- ambiguous: left as typed
+    end)
+
+    it("repairs data saved under Name- or Name-Realm", function()
+      local g = ns.DB.ensure({})
+      g.chars["Xandai-"] = { professions = { Tailoring = { skill = 120 } }, counts = {} }
+      g.known[1] = { ["Xandai-"] = true }
+      assert.is_true(ns.DB.repairCharKey(g, "Xandai", "Xandai Xikar", true))
+      assert.equal(120, g.chars["Xandai Xikar"].professions.Tailoring.skill)
+      assert.is_true(g.known[1]["Xandai Xikar"]); assert.is_nil(g.chars["Xandai-"])
+      g.chars["Xandai-Realm6927"] = { professions = {}, counts = {} }
+      g.chars["Xandai"] = { professions = {}, counts = {} }
+      assert.is_true(ns.DB.repairCharKey(g, "Xandai", "Xandai Xikar", true))
+      assert.is_nil(g.chars["Xandai-Realm6927"]); assert.is_nil(g.chars["Xandai"])
+      assert.is_false(ns.DB.repairCharKey(g, "Xandai", "Xandai Xikar", true))
+    end)
+
+    it("does not touch other realms' characters on realm-based clients", function()
+      local g = ns.DB.ensure({})
+      g.chars["Xandai-Other"] = { professions = {}, counts = {} }
+      assert.is_false(ns.DB.repairCharKey(g, "Xandai", "Xandai-R", false))
+      assert.is_table(g.chars["Xandai-Other"])
+    end)
+  end)
 end)
 

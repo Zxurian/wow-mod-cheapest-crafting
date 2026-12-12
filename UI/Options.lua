@@ -11,6 +11,7 @@ App:OnEnableDo(function(app)
     return ns.OptionsTable.build(app.global, app.profile, {
       env = _G,
       realm = app.realm,
+      regional = app.regional,
       showChangelog = function() app.commands.changelog() end,
       onChange = function()
         app:UpdateMinimapButton()

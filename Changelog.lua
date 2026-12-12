@@ -3,6 +3,14 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.2.3",
+    date = "2026-12-12",
+    lines = {
+      "Characters are now known by their full First Last name, as WoW: Forever names them (realms are only rulesets there). Data saved under \"Name-\" or \"Name-Realm\" by earlier versions moves to the full name automatically at login.",
+      "Adding a crafter in Options asks for \"First Last\"; mail typed to an alt's first name is matched when only one known character has it.",
+    },
+  },
+  {
     version = "0.2.2",
     date = "2026-12-12",
     lines = {

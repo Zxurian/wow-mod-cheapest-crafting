@@ -80,4 +80,13 @@ describe("OptionsTable.build", function()
     gb.args.remove.func({})
     assert.is_nil(g.guildies["Bob-R"])
   end)
+
+  it("asks for First Last crafters on regional-name clients", function()
+    local t = ns.OptionsTable.build(g, profile, { env = {}, realm = "R", regional = true,
+                                                  showChangelog = function() end })
+    assert.truthy(t.args.guildies.args.add.name:find("First Last", 1, true))
+    t.args.guildies.args.add.set({}, " deyuz  doomcaller ")
+    assert.is_table(g.guildies["deyuz doomcaller"])
+  end)
 end)
+

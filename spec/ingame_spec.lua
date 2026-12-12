@@ -29,6 +29,7 @@ local function newWorld(opts)
     tsm = { [WOOL] = 50, [BOLT] = 400, [THREAD] = 100, [SHOULDERS] = 3000 },
     professionList = opts.professionList,
     realm = opts.realm, displayRealm = opts.displayRealm,
+    regional = opts.regional, surname = opts.surname,
     professionIndices = opts.professionIndices,
   }
 end
@@ -47,7 +48,7 @@ describe("in game (fake client)", function()
   it("loads and logs in without errors", function()
     local w = newWorld():login()
     assert.is_table(w.ns.App)
-    assert.equal("Main-R", w.ns.App.charKey)
+    assert.equal("Main Smith", w.ns.App.charKey)
   end)
 
   describe("minimap button", function()
@@ -196,7 +197,7 @@ describe("in game (fake client)", function()
       Mock.findButton(w.env.CheapestCraftingChain, "Add to Shopping List"):Click(); w:runTimers()
       w:slashCmd("cc")
       local t = text(w, "CheapestCraftingTaskList")
-      assert.is_true(has(t, "Craft 1× Double-stitched Woolen Shoulders on Main-R"), t)
+      assert.is_true(has(t, "Craft 1× Double-stitched Woolen Shoulders on Main Smith"), t)
       assert.is_true(has(t, "Buy 9 Wool Cloth"), t)
       Mock.findButton(w.env.CheapestCraftingTaskList, "Remove"):Click(); w:runTimers()
       assert.is_true(has(text(w, "CheapestCraftingTaskList"), "No tasks"))
@@ -216,29 +217,44 @@ describe("in game (fake client)", function()
   end)
 
   describe("character key", function()
-    it("falls back to the display realm when the normalized one is empty", function()
-      local w = newWorld{ realm = "", displayRealm = "Some Realm" }:login()
-      assert.equal("Main-SomeRealm", w.ns.App.charKey)
+    it("uses the full First Last name on WoW: Forever, whatever the realm says", function()
+      local w = newWorld{ realm = "", displayRealm = "Realm 6927" }:login()
+      assert.equal("Main Smith", w.ns.App.charKey)
     end)
 
-    it("never builds Name- and repairs data saved that way", function()
-      local w = newWorld{ realm = "", displayRealm = "" }
+    it("repairs data saved as Name-, Name-Realm or Name", function()
+      local w = newWorld{ realm = "" }
       w.env.CheapestCraftingDB = { global = { chars = { ["Main-"] = { professions = { Tailoring = { skill = 5 } },
-                                                                       counts = {} } },
+                                                                       counts = {} },
+                                                        ["Main-RPPvP"] = { professions = {}, counts = {} } },
                                               known = { [2964] = { ["Main-"] = true } } } }
       w:login()
-      assert.equal("Main", w.ns.App.charKey)
-      assert.is_nil(w.ns.App.global.chars["Main-"]); assert.is_true(w.ns.App.global.known[2964].Main)
-      local w2 = newWorld{ realm = "R" }
-      w2.env.CheapestCraftingDB = { global = { chars = { ["Main-"] = { professions = {}, counts = {} } } } }
-      w2:login()
-      assert.is_nil(w2.ns.App.global.chars["Main-"]); assert.is_table(w2.ns.App.global.chars["Main-R"])
+      local g = w.ns.App.global
+      assert.is_nil(g.chars["Main-"]); assert.is_nil(g.chars["Main-RPPvP"])
+      assert.is_table(g.chars["Main Smith"].professions.Tailoring)
+      assert.is_true(g.known[2964]["Main Smith"])
     end)
 
-    it("Options lists characters by their full key", function()
+    it("realm clients: falls back to the display realm and never builds Name-", function()
+      local w = newWorld{ regional = false, realm = "", displayRealm = "Some Realm" }:login()
+      assert.equal("Main-SomeRealm", w.ns.App.charKey)
+      local w2 = newWorld{ regional = false, realm = "R" }
+      w2.env.CheapestCraftingDB = { global = { chars = { ["Main-"] = { professions = {}, counts = {} },
+                                                         ["Main-Other"] = { professions = {}, counts = {} } } } }
+      w2:login()
+      local g = w2.ns.App.global
+      assert.is_nil(g.chars["Main-"]); assert.is_table(g.chars["Main-R"]); assert.is_table(g.chars["Main-Other"])
+    end)
+
+    it("Options lists characters by their full name and asks for First Last crafters", function()
       local w = newWorld():login()
       local t = w.options.CheapestCrafting()
-      assert.equal("Characters: Main-R", t.args.professions.args.Tailoring.desc)
+      assert.equal("Characters: Main Smith", t.args.professions.args.Tailoring.desc)
+      local found = false
+      local function walk(n) for _, v in pairs(n.args or {}) do
+        if type(v.name) == "string" and v.name:find("First Last", 1, true) then found = true end; walk(v) end end
+      walk(t)
+      assert.is_true(found)
     end)
   end)
 
@@ -250,11 +266,11 @@ describe("in game (fake client)", function()
 
     it("records sent mail to an owned character typed in lower case", function()
       local w = newWorld():login()
-      w.ns.DB.ensureChar(w.ns.App.global, "Alt-R")
+      w.ns.DB.ensureChar(w.ns.App.global, "Alt Smith")
       w.mail.send = { { itemID = WOOL, count = 20 } }
       w.env.SendMail("alt", "", "")
       w:fire("MAIL_SEND_SUCCESS")
-      assert.equal(20, w.ns.App.global.obs.sent["Main-R"]["Alt-R"][WOOL])
+      assert.equal(20, w.ns.App.global.obs.sent["Main Smith"]["Alt Smith"][WOOL])
     end)
   end)
 

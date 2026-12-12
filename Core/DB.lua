@@ -39,10 +39,30 @@ function DB.charKey(name, realm)
   return name .. "-" .. realm
 end
 
--- "Bob" -> "Bob-Realm"; "Bob-Other" stays; spaces and a dangling "-" trimmed; nil/"" -> nil.
-function DB.normalizeName(name, realm)
+-- The current character's key. p = { name, surname, realm, regional }.
+-- regional: the client uses regionally unique "First Last" names (WoW: Forever,
+-- RegionalUniqueNamesEnabled) and realms are only rulesets, so the key is the full
+-- name, as AceDB does. Otherwise "Name-Realm".
+function DB.playerKey(p)
+  if p.regional then
+    if hasText(p.surname) then return p.name .. " " .. p.surname end
+    return p.name
+  end
+  return DB.charKey(p.name, p.realm)
+end
+
+-- A typed or reported character name as a key; nil/"" -> nil.
+-- regional: whitespace tidied, no realm added. Otherwise "Bob" -> "Bob-Realm",
+-- "Bob-Other" stays, a dangling "-" is dropped.
+function DB.normalizeName(name, realm, regional)
   if name == nil then return nil end
-  name = tostring(name):match("^%s*(.-)%s*$"):gsub("%-+$", "")
+  name = tostring(name):match("^%s*(.-)%s*$"):gsub("%s+", " ")
+  if regional then
+    name = name:gsub("%-+$", "")
+    if name == "" then return nil end
+    return name
+  end
+  name = name:gsub("%-+$", "")
   if name == "" then return nil end
   if name:find("-", 1, true) then return name end
   return DB.charKey(name, realm)
@@ -72,15 +92,29 @@ function DB.ensureChar(global, charKey)
 end
 
 -- normalizeName, then the matching key of an owned character or guildie when one
--- matches ignoring case (players type "alt" for "Alt"); otherwise the normalized name.
-function DB.canonicalName(global, name, realm)
-  local key = DB.normalizeName(name, realm)
+-- matches ignoring case (players type "alt" for "Alt"). With regional names a bare
+-- first name also matches when exactly one known character has it. Otherwise the
+-- normalized name.
+function DB.canonicalName(global, name, realm, regional)
+  local key = DB.normalizeName(name, realm, regional)
   if key == nil then return nil end
   local lower = key:lower()
-  for _, t in ipairs({ global.chars or {}, global.guildies or {} }) do
+  local sources = { global.chars or {}, global.guildies or {} }
+  for _, t in ipairs(sources) do
     for k in pairs(t) do
       if k:lower() == lower then return k end
     end
+  end
+  if regional and not key:find(" ", 1, true) then
+    local found, count = nil, 0
+    for _, t in ipairs(sources) do
+      for k in pairs(t) do
+        if (k:match("^(%S+)") or ""):lower() == lower and k ~= found then
+          found, count = k, count + 1
+        end
+      end
+    end
+    if count == 1 then return found end
   end
   return key
 end
@@ -148,11 +182,20 @@ function DB.renameChar(global, from, to)
   global.overrides = renamed
 end
 
--- Earlier versions could save a character as "Name-" when the realm was not known
--- yet. Moves that data to the correct key. Returns whether anything was repaired.
-function DB.repairCharKey(global, name, key)
-  local broken = name .. "-"
-  if broken == key or global.chars[broken] == nil then return false end
-  DB.renameChar(global, broken, key)
-  return true
+-- Earlier versions saved characters as "Name-" (no realm) or, on regional-name
+-- clients, as "Name-Realm" / "Name". Moves that data to the correct key. On realm
+-- clients only "Name-" is repaired (other "Name-Realm" keys are other characters).
+-- Returns whether anything was repaired.
+function DB.repairCharKey(global, name, key, regional)
+  local stale = {}
+  for k in pairs(global.chars) do
+    if k ~= key then
+      local old = k == name .. "-"
+        or (regional and (k == name or k:sub(1, #name + 1) == name .. "-"))
+      if old then stale[#stale + 1] = k end
+    end
+  end
+  table.sort(stale)
+  for _, k in ipairs(stale) do DB.renameChar(global, k, key) end
+  return #stale > 0
 end

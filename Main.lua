@@ -29,11 +29,17 @@ function App:OnInitialize()
 end
 
 function App:OnEnable()
-  local name = UnitName("player")
-  -- GetNormalizedRealmName can be empty; fall back to the display realm name.
-  self.realm = ns.DB.realmName(GetNormalizedRealmName(), GetRealmName())
-  self.charKey = ns.DB.charKey(name, self.realm)
-  ns.DB.repairCharKey(self.global, name, self.charKey)
+  -- WoW: Forever uses regionally unique "First Last" names and its realms are only
+  -- rulesets, so characters are keyed by full name there (as AceDB does). Realm
+  -- clients key "Name-Realm"; GetNormalizedRealmName can be empty, so the display
+  -- realm is the fallback.
+  self.regional = RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() or false
+  local name, surname
+  if UnitNameUnmodified then name, surname = UnitNameUnmodified("player") end
+  name = name or UnitName("player")
+  if not self.regional then self.realm = ns.DB.realmName(GetNormalizedRealmName(), GetRealmName()) end
+  self.charKey = ns.DB.playerKey{ name = name, surname = surname, realm = self.realm, regional = self.regional }
+  ns.DB.repairCharKey(self.global, name, self.charKey, self.regional)
   self.faction = UnitFactionGroup("player")
   local char = ns.DB.ensureChar(self.global, self.charKey)
   char.faction = self.faction

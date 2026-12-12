@@ -49,10 +49,11 @@ function OptionsTable.build(global, profile, api)
 
   local guildies = {
     add = {
-      type = "input", order = 1, width = "double", name = "Add crafter (Name-Realm)",
+      type = "input", order = 1, width = "double",
+      name = api.regional and "Add crafter (First Last)" or "Add crafter (Name-Realm)",
       get = function() return "" end,
       set = function(_, value)
-        local key = ns.DB.normalizeName(value, api.realm)
+        local key = ns.DB.normalizeName(value, api.realm, api.regional)
         if key == nil then return end
         global.guildies[key] = global.guildies[key] or {}
         changed()

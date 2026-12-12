@@ -371,9 +371,20 @@ function M.new(data)
   env.C_AddOns = { GetAddOnMetadata = function(_, key) if key == "Version" then return w.version or read("CheapestCrafting.toc"):match("## Version:%s*([^\r\n]+)") end end }
 
   -- Character
+  -- Like WoW: Forever by default: regionally unique "First Last" names, realms are
+  -- only rulesets. data.regional = false gives a realm-keyed client instead.
+  local regional = data.regional ~= false
+  env.RegionalUniqueNamesEnabled = function() return regional end
   env.UnitName = function(unit)
     if unit == "player" then return "Main" end
     if unit == "npc" then return w.merchant and w.merchant.name end
+  end
+  env.UnitNameUnmodified = function(unit)
+    if unit == "player" then
+      if regional then return "Main", (data.surname == nil and "Smith" or data.surname) end
+      return "Main"
+    end
+    return env.UnitName(unit)
   end
   env.UnitFactionGroup = function(unit)
     if unit == "player" then return "Alliance" end
