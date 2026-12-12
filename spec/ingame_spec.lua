@@ -75,7 +75,7 @@ describe("in game (fake client)", function()
   local function frameText(w) return text(w, "CheapestCraftingFrame") end
   local function frame(w) return w.env.CheapestCraftingFrame end
   local function addToTasks(w)
-    Mock.findButton(frame(w), "Add to Task List"):Click(); w:runTimers()
+    Mock.findButton(frame(w), "Add Work Order"):Click(); w:runTimers()
   end
   local function tab(w, i) w.env["CheapestCraftingFrameTab" .. i]:Click(); w:runTimers() end
   local function choiceCell(w, path, kind)
@@ -93,7 +93,7 @@ describe("in game (fake client)", function()
       local t = frameText(w)
       for _, s in ipairs({ "Double-stitched Woolen Shoulders", "Bolt of Woolen Cloth", "Wool Cloth", "Fine Thread",
                            "Item", "Buy", "Craft", "Full chain cost", "Profit", "after 5% AH cut",
-                           "Cheapest Build List", "To buy", "Total to buy", "Add to Task List" }) do
+                           "Cheapest Build List", "To buy", "Total to buy", "Add Work Order" }) do
         assert.is_true(has(t, s), "missing " .. s)
       end
       assert.is_false(has(t, "Use\n")); assert.is_false(has(t, "Raw materials"))
@@ -232,7 +232,7 @@ describe("in game (fake client)", function()
       assert.is_true(has(frameText(w), "not needed"))
       addToTasks(w)
       tab(w, 2)
-      assert.is_true(has(frameText(w), "Buy 1 Double-stitched Woolen Shoulders"), frameText(w))
+      assert.is_true(has(frameText(w), "Obtain 1 Double-stitched Woolen Shoulders"), frameText(w))
       tab(w, 1)
       choiceCell(w, "4314", "craft"):Click(); w:runTimers()
       assert.equal("craft", w.ns.CraftChain.state.choices["4314"])
@@ -462,7 +462,7 @@ describe("in game (fake client)", function()
       assert.is_true(has(frameText(w), "Bolt of Woolen Cloth is now cheaper to buy"))   -- note on the list
       tab(w, 2)
       local t = frameText(w)
-      assert.is_true(has(t, "Buy 3 Bolt of Woolen Cloth"), t); assert.is_false(has(t, "Craft 3 Bolt"), t)
+      assert.is_true(has(t, "Obtain 3 Bolt of Woolen Cloth"), t); assert.is_false(has(t, "Craft 3 Bolt"), t)
     end)
 
     it("says once what changed across several plans, savings added up", function()
@@ -734,8 +734,9 @@ describe("in game (fake client)", function()
       local t = frameText(w)
       assert.is_true(has(t, "Craft 1 Double-stitched Woolen Shoulders on Main Smith"), t)
       assert.is_false(has(t, "×"))
-      assert.is_true(has(t, "Buy 9 Wool Cloth"), t)
-      assert.is_true(has(t, "Making"), t); assert.is_true(has(t, "1 Double-stitched Woolen Shoulders"), t)
+      assert.is_true(has(t, "Obtain 9 Wool Cloth"), t)
+      for _, head in ipairs({ "Alts", "In Bank", "On Hand", "Required" }) do assert.is_true(has(t, head), head) end
+      assert.is_true(has(t, "Work Orders"), t); assert.is_true(has(t, "1 Double-stitched Woolen Shoulders"), t)
       Mock.findButton(frame(w), "Remove"):Click(); w:runTimers()
       assert.is_true(has(frameText(w), "No tasks"))
     end)
@@ -757,7 +758,7 @@ describe("in game (fake client)", function()
       assert.is_true(choiceCell(w, "4314/2997", "buy").ccSelected)
     end)
 
-    it("adding again combines into one list, totalled under Making, and un-ticks what now needs more", function()
+    it("adding again combines into one list, totalled under Work Orders, and un-ticks what now needs more", function()
       local w = chainWorld()
       addToTasks(w)
       w.ns.App.global.overrides["buy:Main Smith:" .. WOOL] = true
@@ -767,19 +768,61 @@ describe("in game (fake client)", function()
       assert.is_true(has(t, "2 Double-stitched Woolen Shoulders"), t)
       assert.is_false(has(t, "1 Double-stitched Woolen Shoulders"), t)
       assert.is_true(has(t, "Craft 2 Double-stitched Woolen Shoulders"), t)
-      assert.is_true(has(t, "Buy 18 Wool Cloth"), t)
+      assert.is_true(has(t, "Obtain 18 Wool Cloth"), t)
       assert.is_nil(w.ns.App.global.overrides["buy:Main Smith:" .. WOOL])
       Mock.findButton(frame(w), "Remove"):Click(); w:runTimers()
       assert.is_nil(next(w.ns.App.global.store.plans))
     end)
 
-    it("buy steps say how many are still missing", function()
+    it("Obtain lines state the total; the columns say where the items are", function()
       local w = chainWorld()
       addToTasks(w)
       w.bags[WOOL] = 4; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
       w:slashCmd("cc")
       local t = frameText(w)
-      assert.is_true(has(t, "Buy 5 Wool Cloth"), t); assert.is_true(has(t, "4/9"), t)
+      assert.is_true(has(t, "Obtain 9 Wool Cloth"), t); assert.is_false(has(t, "4/9"), t)
+      local cells = w.ns.TaskListView.cells["buy:Main Smith:" .. WOOL]
+      assert.same({ "0", "0", "4", "9" }, { cells.alts:GetText(), cells.bank:GetText(), cells.onHand:GetText(),
+                                            cells.required:GetText() })
+    end)
+
+    it("the Alts cell adds up other characters' bags and bank, listed on hover", function()
+      local w = chainWorld()
+      addToTasks(w)
+      local chars = w.ns.App.global.chars
+      chars["Alt-R"] = { counts = { [WOOL] = 2 }, bank = { [WOOL] = 3 } }   -- as saved by that alt
+      w.ns.App:Refresh()
+      w:slashCmd("cc")
+      local cell = w.ns.TaskListView.cells["buy:Main Smith:" .. WOOL].alts
+      assert.equal("5", cell:GetText())
+      assert.equal("Alt-R: 2 bags, 3 bank", cell.tip)
+    end)
+
+    it("a met Obtain line stays ticked when its items leave the bags", function()
+      local w = chainWorld()
+      addToTasks(w)
+      w.bags[WOOL] = 9; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+      w.bags[WOOL] = 0; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+      local s = w.ns.App:Compute()
+      assert.is_true(w.ns.Tasks.isDone(s.byId["buy:Main Smith:" .. WOOL], s.obs, {}, s.latched))
+    end)
+
+    it("warns under the work order when the bags no longer hold what the remaining crafts need", function()
+      local w = chainWorld()
+      local box = w.env.CheapestCraftingQuantity
+      box:SetText("3"); box.__scripts.OnTextChanged(box, true); w:runTimers()
+      choiceCell(w, "4314/2997", "buy"):Click(); w:runTimers()   -- bolts bought: the last craft is next
+      addToTasks(w)
+      local s = w.ns.App:Compute()
+      local craft
+      for _, st in ipairs(s.steps) do if st.kind == "craft" and st.itemID == SHOULDERS then craft = st end end
+      for itemID in pairs(craft.inputs) do w.bags[itemID] = 50 end
+      w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+      w:slashCmd("cc")
+      assert.is_false(has(frameText(w), "short "), frameText(w))
+      w.bags[BOLT] = 0; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+      local t = frameText(w)
+      assert.is_true(has(t, "short " .. (3 * craft.inputs[BOLT]) .. " Bolt of Woolen Cloth for the last 3"), t)
     end)
 
     it("a manual tick sticks", function()
@@ -819,8 +862,8 @@ describe("in game (fake client)", function()
       w:slashCmd("cc")
       local s = w.ns.App:Compute()
       assert.is_false(w.ns.Tasks.isDone(s.byId["buy:Main Smith:" .. WOOL], s.obs, {}))
-      assert.is_true(has(frameText(w), "9 in bank"))
-      assert.is_true(has(frameText(w), "Take 9 Wool Cloth from the bank"), frameText(w))
+      assert.equal("9", w.ns.TaskListView.cells["buy:Main Smith:" .. WOOL].bank:GetText())
+      assert.is_true(has(frameText(w), "Obtain 9 Wool Cloth"), frameText(w))
       w.bank[WOOL] = 0; w.bags[WOOL] = 9; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
       s = w.ns.App:Compute()
       assert.is_true(w.ns.Tasks.isDone(s.byId["buy:Main Smith:" .. WOOL], s.obs, {}))

@@ -1,4 +1,4 @@
--- Plan store: every "Add to Task List" is its own plan, kept in creation order.
+-- Plan store: every "Add Work Order" is its own plan, kept in creation order.
 -- Pure Lua: no WoW API calls.
 --   store = { nextOrder = 1, plans = { [id] = plan } }
 --   plan  = { id, recipeID, quantity, choices, crafterChoices, order, createdAt, owner,

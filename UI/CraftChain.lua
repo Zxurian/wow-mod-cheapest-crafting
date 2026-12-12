@@ -254,7 +254,7 @@ function CraftChain:render(c, win)
     S.quantity = n
     win:render()
   end
-  win:SetFooter(nil, { label = "Add to Task List", onClick = function()
+  win:SetFooter(nil, { label = "Add Work Order", onClick = function()
     App:AddPlan(recipeID, S.quantity, copy(S.choices), copy(S.crafterChoices))
     App:Later(function() App:SnapshotCounts() end)
   end })
