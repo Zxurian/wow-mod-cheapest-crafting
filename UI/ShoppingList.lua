@@ -69,7 +69,42 @@ local function auctionBar(c)
   local label = run and ("Scraping " .. run.done .. "/" .. #run.items .. "…") or "Scrape Shopping List"
   local b = c:Button(8, c.y, 170, 22, label, function() App:ScrapeList() end)
   if run then b:Disable() end
+
+  -- Buy next: what one click does now.
+  local q, row, s = ah.quote, nil, nil
+  local buyLabel, enabled
+  if q and q.state == "confirm" then
+    buyLabel, enabled = "Confirm " .. q.qty .. " " .. Kit.ItemName(q.itemID) .. " — " .. ns.Money.format(q.total), true
+  elseif q and q.state == "buying" then
+    buyLabel = "Buying…"
+  elseif q then
+    buyLabel = "Getting price…"
+  elseif ah.checking then
+    buyLabel = "Checking " .. Kit.ItemName(ah.checking) .. "…"
+  else
+    row, s = App:NextToBuy()
+    if row then
+      local n = s.fresh and s.qty > 0 and s.qty or row.toBuy
+      buyLabel, enabled = "Buy next: " .. n .. " " .. Kit.ItemName(row.itemID), not run and not ah.prompt
+    else
+      buyLabel = "Nothing left to buy here"
+    end
+  end
+  local buy = c:Button(186, c.y, CONTENT_WIDTH - 194, 22, buyLabel, function() App:BuyNext() end)
+  if not enabled then buy:Disable() end
   c.y = c.y + 28
+
+  local p = ah.prompt
+  if p then
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.ORANGE .. Kit.ItemName(p.itemID) .. ": " .. ns.Money.format(p.total)
+      .. " is " .. (p.overPct or 0) .. "% above the scraped " .. ns.Money.format(p.baseline) .. "|r",
+      { font = GameFontHighlight })
+    c.y = c.y + 18
+    c:Button(8, c.y, 110, 22, "Buy anyway", function() App:GuardAnswer("buy") end)
+    c:Button(122, c.y, 80, 22, "Skip", function() App:GuardAnswer("skip") end)
+    c:Button(206, c.y, 90, 22, "Rescrape", function() App:GuardAnswer("rescrape") end)
+    c.y = c.y + 28
+  end
   for _, line in ipairs(ah.note or {}) do
     c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.ORANGE .. line .. "|r", { wrap = true })
     c.y = c.y + 16

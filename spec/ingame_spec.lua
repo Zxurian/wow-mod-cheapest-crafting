@@ -385,6 +385,110 @@ describe("in game (fake client)", function()
       assert.is_table(w.ns.App.global.scrapes[WOOL]); assert.is_nil(w.ns.App.global.scrapes[99999])
     end)
 
+    describe("Buy next", function()
+      local function scraped(listings)
+        local w = ahWorld(listings)
+        scrape(w)
+        return w
+      end
+      local function click(w, label) Mock.findButton(frame(w), label):Click() end
+
+      it("buys an item in one click when the price is within the guard", function()
+        local w = scraped()
+        assert.is_table(Mock.findButton(frame(w), "Buy next: 2 Fine Thread"))
+        click(w, "Buy next"); w:runTimers(); w:runTimers()
+        assert.same({ { itemID = THREAD, quantity = 2 } }, w.ah.starts)
+        assert.same({ { itemID = THREAD, quantity = 2 } }, w.ah.confirms)
+        assert.is_true(chatHas(w, "Bought 2 Fine Thread for 2s"))
+        assert.equal(2, w.bags[THREAD])
+        local t = frameText(w)
+        assert.is_true(has(t, "Done"), t)
+        assert.is_true(has(t, "Buy next: 9 Wool Cloth"), t)
+        local S = w.ns.App:Compute()
+        assert.is_true(w.ns.Tasks.isDone(S.byId["buy:Main Smith:" .. THREAD], S.obs, w.ns.App.global.overrides))
+        assert.same({}, w.blocked)
+      end)
+
+      it("asks when the price is over the guard, and Buy anyway buys", function()
+        local w = scraped()
+        w.ah.markup = 110
+        click(w, "Buy next"); w:runTimers()
+        assert.same({}, w.ah.confirms)
+        assert.is_true(has(frameText(w), "Fine Thread: 2s 20c is 10% above the scraped 2s"), frameText(w))
+        click(w, "Buy anyway"); w:runTimers()
+        assert.same({ { itemID = THREAD, quantity = 2 } }, w.ah.confirms)
+        assert.same({}, w.blocked)
+      end)
+
+      it("Skip passes over the item this visit", function()
+        local w = scraped()
+        w.ah.markup = 110
+        click(w, "Buy next"); w:runTimers()
+        click(w, "Skip"); w:runTimers()
+        assert.equal(1, w.ah.cancels)
+        assert.is_false(has(frameText(w), "above the scraped"))
+        click(w, "Buy next"); w:runTimers()
+        assert.equal(WOOL, w.ah.starts[2].itemID)
+      end)
+
+      it("Rescrape searches the item again", function()
+        local w = scraped()
+        w.ah.markup = 110
+        click(w, "Buy next"); w:runTimers()
+        click(w, "Rescrape"); w:runTimers()
+        assert.equal(THREAD, w.ah.queries[#w.ah.queries]); assert.equal(5, #w.ah.queries)
+      end)
+
+      it("falls back to a confirm click when the client blocks it", function()
+        local w = scraped()
+        w.ah.confirmNeedsHardware = true
+        click(w, "Buy next"); w:runTimers()
+        assert.same({ "ConfirmCommoditiesPurchase" }, w.blocked)
+        assert.is_true(w.ns.App.profile.confirmNeedsClick)
+        click(w, "Confirm 2 Fine Thread"); w:runTimers()
+        assert.same({ { itemID = THREAD, quantity = 2 } }, w.ah.confirms)
+        click(w, "Buy next"); w:runTimers()
+        assert.equal(1, #w.blocked)                                    -- not tried again
+        assert.is_table(Mock.findButton(frame(w), "Confirm 9 Wool Cloth"))
+      end)
+
+      it("skips an item bought this visit", function()
+        local w = scraped()
+        click(w, "Buy next"); w:runTimers()      -- bought; bag counts not taken yet
+        click(w, "Buy next"); w:runTimers()
+        assert.equal(WOOL, w.ah.starts[2].itemID)
+      end)
+
+      it("buys only what is listed", function()
+        local w = scraped{ [WOOL] = listing(50), [THREAD] = listing(100, 1), [BOLT] = listing(400, 50),
+                           [SHOULDERS] = listing(3000, 5) }
+        click(w, "Buy next"); w:runTimers()
+        assert.same({ { itemID = THREAD, quantity = 1 } }, w.ah.starts)
+      end)
+
+      it("checks a stale item first", function()
+        local w = scraped()
+        w:runTimers(4000)
+        click(w, "Buy next"); w:runTimers()
+        assert.same({}, w.ah.starts); assert.equal(THREAD, w.ah.queries[#w.ah.queries])
+        click(w, "Buy next"); w:runTimers()
+        assert.same({ { itemID = THREAD, quantity = 2 } }, w.ah.starts)
+      end)
+
+      it("ignores a price update it did not ask for", function()
+        local w = scraped()
+        w:fire("COMMODITY_PRICE_UPDATED", 1, 2); w:runTimers()
+        assert.same({}, w.ah.confirms)
+      end)
+
+      it("says when gold is short", function()
+        local w = scraped()
+        w.money = 1
+        click(w, "Buy next"); w:runTimers()
+        assert.same({}, w.ah.confirms); assert.is_true(chatHas(w, "Not enough gold for 2 Fine Thread (2s)"))
+      end)
+    end)
+
     it("skips items that are not commodities", function()
       local w = ahWorld()
       w.ah.notCommodity[THREAD] = true

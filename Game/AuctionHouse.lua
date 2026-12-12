@@ -153,6 +153,147 @@ local function onResults(_, itemID)
   end
 end
 
+--------------------------------------------------------------------------------
+-- Buy next: one click asks the server for the price of the next item's missing count
+-- (StartCommoditiesPurchase needs that click); when the price comes back within the
+-- guard, the purchase is confirmed at once. If the client won't confirm outside a
+-- click, that is remembered and the button asks for a second click instead.
+--   quote = { itemID, qty, baseline, total, state = "quoting"|"confirm"|"prompt"|"buying" }
+--------------------------------------------------------------------------------
+local FRESH = 3600
+
+local function cancelQuote()
+  if App.ah.quote and has("CancelCommoditiesPurchase") then C_AuctionHouse.CancelCommoditiesPurchase() end
+  App.ah.quote, App.ah.prompt = nil, nil
+end
+
+local function confirm(q)
+  q.state = "buying"
+  C_AuctionHouse.ConfirmCommoditiesPurchase(q.itemID, q.qty)
+  App:Refresh()
+end
+
+local function what(q) return q.qty .. " " .. nameOf(q.itemID) end
+
+-- The row Buy next would buy, with how many (capped at what the scrape shows listed).
+function App:NextToBuy()
+  local row = ns.Buying.nextAH(self:Compute().list, self.ah.skip)
+  if not row then return nil end
+  local s = ns.Buying.scraped(self.global.scrapes[row.itemID], row.toBuy, time(), FRESH)
+  return row, s
+end
+
+function App:BuyNext()
+  local ah = self.ah
+  if not ah.open or ah.prompt or ah.run then return end
+  local q = ah.quote
+  if q and q.state == "confirm" then
+    local left = has("GetQuoteDurationRemaining") and C_AuctionHouse.GetQuoteDurationRemaining() or 1
+    if left > 0 then return confirm(q) end
+    ah.quote = nil   -- the price expired: ask again
+  elseif q then
+    return   -- waiting for the server
+  end
+  if not has("StartCommoditiesPurchase") then
+    self:Say("This client doesn't let addons buy from the Auction House.")
+    return
+  end
+  local row, s = self:NextToBuy()
+  if not row then return end
+  if not s.fresh then
+    -- No recent scrape to compare with: search it first; the next click buys.
+    ah.checking = row.itemID
+    self:ScrapeItems({ row.itemID }, function() ah.checking = nil end)
+    return
+  end
+  if s.listed == 0 then
+    ah.skip[row.itemID] = true
+    self:Say("No " .. nameOf(row.itemID) .. " listed.")
+    self:Refresh()
+    return
+  end
+  ah.quote = { itemID = row.itemID, qty = s.qty, baseline = s.cost, state = "quoting" }
+  C_AuctionHouse.StartCommoditiesPurchase(row.itemID, s.qty)
+  self:Refresh()
+end
+
+-- The price guard's prompt: "buy" (anyway), "skip" (this visit) or "rescrape".
+function App:GuardAnswer(kind)
+  local ah = self.ah
+  local p, q = ah.prompt, ah.quote
+  if not (p and q) then return end
+  if kind == "buy" then
+    ah.prompt = nil
+    confirm(q)
+    return
+  end
+  cancelQuote()
+  if kind == "skip" then
+    ah.skip[p.itemID] = true
+  elseif kind == "rescrape" then
+    self:ScrapeItems({ p.itemID }, function() self:Replan() end)
+  end
+  self:Refresh()
+end
+
+local function onPrice(_, _, total)
+  local ah = App.ah
+  local q = ah.quote
+  if not (q and q.state == "quoting") or total == nil then return end   -- not a price we asked for
+  q.total = total
+  if GetMoney and GetMoney() < total then
+    App:Say("Not enough gold for " .. what(q) .. " (" .. ns.Money.format(total) .. ").")
+    cancelQuote()
+    App:Refresh()
+    return
+  end
+  local ok, over = ns.Buying.within(total, q.baseline, App.profile.priceGuardPct or 5)
+  if not ok then
+    q.state = "prompt"
+    ah.prompt = { itemID = q.itemID, qty = q.qty, total = total, baseline = q.baseline, overPct = over }
+    App:Refresh()
+  elseif App.profile.confirmNeedsClick then
+    q.state = "confirm"
+    App:Refresh()
+  else
+    confirm(q)
+  end
+end
+
+App:OnEnableDo(function(app)
+  app:SafeRegister(AuctionHouse, "COMMODITY_PRICE_UPDATED", onPrice)
+  app:SafeRegister(AuctionHouse, "COMMODITY_PRICE_UNAVAILABLE", function()
+    local q = app.ah.quote
+    if not q then return end
+    app:Say("No price for " .. what(q) .. " right now.")
+    cancelQuote()
+    app:Refresh()
+  end)
+  app:SafeRegister(AuctionHouse, "COMMODITY_PURCHASE_SUCCEEDED", function()
+    local q = app.ah.quote
+    if not (q and q.state == "buying") then return end
+    app:Say("Bought " .. what(q) .. " for " .. ns.Money.format(q.total) .. ".")
+    app.ah.skip[q.itemID] = true   -- bag counts arrive a moment later: don't buy it twice
+    app.ah.quote = nil
+    app:Refresh()
+  end)
+  app:SafeRegister(AuctionHouse, "COMMODITY_PURCHASE_FAILED", function()
+    local q = app.ah.quote
+    if not q then return end
+    app:Say("Buying " .. what(q) .. " failed.")
+    app.ah.quote = nil
+    app:Refresh()
+  end)
+  -- The client refused to confirm outside a click: confirm with a click from now on.
+  app:SafeRegister(AuctionHouse, "ADDON_ACTION_BLOCKED", function(_, addon, fn)
+    if addon ~= "CheapestCrafting" or not tostring(fn):find("ConfirmCommoditiesPurchase", 1, true) then return end
+    app.profile.confirmNeedsClick = true
+    local q = app.ah.quote
+    if q and q.state == "buying" then q.state = "confirm" end
+    app:Refresh()
+  end)
+end)
+
 App:OnEnableDo(function(app)
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_SHOW", function()
     app.ah.open = true
@@ -161,9 +302,8 @@ App:OnEnableDo(function(app)
   end)
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_CLOSED", function()
     app.ah.open = false
-    app.ah.run = nil
-    if app.ah.quote and has("CancelCommoditiesPurchase") then C_AuctionHouse.CancelCommoditiesPurchase() end
-    app.ah.quote, app.ah.prompt = nil, nil
+    app.ah.run, app.ah.checking = nil, nil
+    cancelQuote()
     app:Refresh()
   end)
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
