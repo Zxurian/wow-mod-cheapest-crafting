@@ -93,6 +93,7 @@ function Obs.resetIfIdle(global)
   global.obs = Obs.new()
   global.overrides = {}
   global.latched = {}
+  global.stocked = {}
   return true
 end
 

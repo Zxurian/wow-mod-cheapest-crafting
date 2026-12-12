@@ -66,7 +66,7 @@ local function dropStaleOverrides(global)
   for _, plan in pairs(global.store.plans) do
     for _, s in ipairs(plan.steps or {}) do live[s.id] = true end
   end
-  for _, t in ipairs({ global.overrides, global.latched or {} }) do
+  for _, t in ipairs({ global.overrides, global.latched or {}, global.stocked or {} }) do
     for id in pairs(t) do
       if not live[id] then t[id] = nil end
     end
@@ -138,13 +138,15 @@ function Session.compute(a)
   local steps = ns.Tasks.merge(plans)
   local obs = ns.Obs.forTasks(global)
   global.latched = global.latched or {}
+  global.stocked = global.stocked or {}
   ns.Tasks.latch(steps, obs, global.overrides, global.latched)
+  ns.Tasks.stock(steps, obs, global.overrides, global.latched, global.stocked)
   local list = shopping(steps, obs, ps, a.now())
   local pending = ns.Tasks.pendingFor(steps, obs, global.overrides, a.charKey, global.latched)
   local byId = ns.Tasks.index(steps)
   return { ctx = ctx, ps = ps, list = list, steps = steps, byId = byId, obs = obs,
            pending = pending, latched = global.latched,
-           shortages = ns.Tasks.shortages(steps, byId, obs, global.overrides, global.latched) }
+           shortages = ns.Tasks.shortages(steps, byId, obs, global.overrides, global.latched, global.stocked) }
 end
 
 -- The Cheapest Build List: every bought item with what is owned, what is left to buy
@@ -201,6 +203,7 @@ function Session.addPlan(global, recipeID, quantity, choices, crafterChoices, ow
     for _, s in ipairs(plan.steps) do
       global.overrides[s.id] = nil
       if global.latched then global.latched[s.id] = nil end
+      if global.stocked then global.stocked[s.id] = nil end
     end
   end
   return plan
@@ -297,6 +300,7 @@ function Session.replan(global, a)
               if oldQty[st.id] ~= st.quantity then
                 global.overrides[st.id] = nil
                 if global.latched then global.latched[st.id] = nil end
+                if global.stocked then global.stocked[st.id] = nil end
               end
             end
             for _, k in ipairs({ "steps", "reserved", "rootStep", "rootCrafts", "rootBuy" }) do plan[k] = scratch[k] end

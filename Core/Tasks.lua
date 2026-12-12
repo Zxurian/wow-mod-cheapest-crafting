@@ -300,23 +300,50 @@ function Tasks.ready(step, byId, obs, overrides, latched)
   return #waiting == 0, waiting
 end
 
--- Open crafts whose materials were gathered (ready) but are no longer all in the
--- crafter's bags. Steps saved without inputs are skipped. Returns
--- { { step, itemID, remaining (crafts left), have, need }, ... } in step order.
-function Tasks.shortages(steps, byId, obs, overrides, latched)
+-- An open craft step's inputs against its crafter's bags:
+-- { { itemID, remaining (crafts left), have, need }, ... } by itemID, and whether all are there.
+local function stockOf(s, obs)
+  local remaining = math.max(0, (s.crafts or 0) - get(obs.crafted, s.char, s.recipeID))
+  local items, rows, full = {}, {}, true
+  for itemID in pairs(s.inputs) do items[#items + 1] = itemID end
+  table.sort(items)
+  for _, itemID in ipairs(items) do
+    local need = math.ceil(remaining * s.inputs[itemID] - 1e-9)
+    local have = get(obs.counts, s.char, itemID)
+    if have < need then full = false end
+    rows[#rows + 1] = { itemID = itemID, remaining = remaining, have = have, need = need }
+  end
+  return rows, full
+end
+
+local function openCraft(s, obs, overrides, latched)
+  return s.kind == "craft" and s.inputs ~= nil and not Tasks.isDone(s, obs, overrides, latched)
+end
+
+-- stocked = { [stepID] = true }: open crafts whose crafter's bags have held everything
+-- their remaining crafts need at least once (a crafter's snapshot from before the mail
+-- was taken, or materials still in the bank, are not a shortage).
+function Tasks.stock(steps, obs, overrides, latched, stocked)
+  for _, s in ipairs(steps) do
+    if not stocked[s.id] and openCraft(s, obs, overrides, latched) and select(2, stockOf(s, obs)) then
+      stocked[s.id] = true
+    end
+  end
+  return stocked
+end
+
+-- Open, stocked crafts whose materials are no longer all in the crafter's bags. Steps
+-- saved without inputs are skipped. Returns { { step, itemID, remaining, have, need }, ... }
+-- in step order.
+function Tasks.shortages(steps, byId, obs, overrides, latched, stocked)
   local out = {}
   for _, s in ipairs(steps) do
-    if s.kind == "craft" and s.inputs and not Tasks.isDone(s, obs, overrides, latched)
+    if stocked and stocked[s.id] and openCraft(s, obs, overrides, latched)
       and Tasks.ready(s, byId, obs, overrides, latched) then
-      local remaining = math.max(0, (s.crafts or 0) - get(obs.crafted, s.char, s.recipeID))
-      local items = {}
-      for itemID in pairs(s.inputs) do items[#items + 1] = itemID end
-      table.sort(items)
-      for _, itemID in ipairs(items) do
-        local need = math.ceil(remaining * s.inputs[itemID] - 1e-9)
-        local have = get(obs.counts, s.char, itemID)
-        if have < need then
-          out[#out + 1] = { step = s, itemID = itemID, remaining = remaining, have = have, need = need }
+      for _, row in ipairs((stockOf(s, obs))) do
+        if row.have < row.need then
+          row.step = s
+          out[#out + 1] = row
         end
       end
     end

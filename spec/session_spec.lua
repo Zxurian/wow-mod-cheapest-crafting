@@ -83,9 +83,14 @@ describe("Session", function()
   it("compute lists shortages for open crafts whose materials went missing", function()
     ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
     g.chars["Main-R"] = g.chars["Main-R"] or {}
-    g.chars["Main-R"].counts = { [2589] = 4, [2320] = 1 }
+    g.chars["Main-R"].counts = { [2589] = 3, [2320] = 1 }
     local s = ns.Session.compute(args())
     assert.same({}, s.shortages)
+    g.chars["Main-R"].counts = { [2589] = 1, [2320] = 1 }
+    s = ns.Session.compute(args())
+    assert.same({}, s.shortages)                          -- the bolts' linen was never all in the bags
+    g.chars["Main-R"].counts = { [2589] = 4, [2320] = 1 }
+    ns.Session.compute(args())
     g.chars["Main-R"].counts = { [2589] = 1, [2320] = 1 }
     s = ns.Session.compute(args())
     assert.equal(1, #s.shortages)

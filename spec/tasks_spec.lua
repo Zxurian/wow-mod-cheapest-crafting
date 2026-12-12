@@ -291,27 +291,45 @@ describe("Tasks shortages", function()
 
   it("warns when bags hold less than the remaining crafts need", function()
     local latched = { [buyBolts.id] = true }
-    local out = ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 2), {}, latched)
+    local out = ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 2), {}, latched, { [capes.id] = true })
     assert.equal(1, #out)
     assert.equal(capes, out[1].step)
     assert.same({ 2996, 2, 2, 4 }, { out[1].itemID, out[1].remaining, out[1].have, out[1].need })
   end)
 
   it("no warning when the bags hold enough", function()
-    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 4), {}, { [buyBolts.id] = true }))
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 4), {}, { [buyBolts.id] = true },
+                                       { [capes.id] = true }))
   end)
 
   it("no warning before the materials were gathered", function()
-    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(0, 2), {}, {}))
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(0, 2), {}, {}, { [capes.id] = true }))
   end)
 
   it("no warning once every craft is made", function()
-    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(5, 0), {}, { [buyBolts.id] = true }))
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(5, 0), {}, { [buyBolts.id] = true },
+                                       { [capes.id] = true }))
   end)
 
   it("no warning for steps saved without inputs", function()
     local old = { id = "craft:Main-R:3840", kind = "craft", char = "Main-R", recipeID = 3840, itemID = 4307,
                   quantity = 5, crafts = 5, after = {} }
-    assert.same({}, ns.Tasks.shortages({ old }, ns.Tasks.index({ old }), obs(3, 0), {}, {}))
+    assert.same({}, ns.Tasks.shortages({ old }, ns.Tasks.index({ old }), obs(3, 0), {}, {}, { [old.id] = true }))
+  end)
+
+  it("no warning until the crafter's bags have held everything once (mail not taken yet, bank)", function()
+    local latched = { [buyBolts.id] = true }
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 0), {}, latched, {}))
+  end)
+
+  it("stock marks an open craft once its bags hold what the remaining crafts need", function()
+    local stocked = {}
+    ns.Tasks.stock({ buyBolts, capes }, obs(3, 3), {}, {}, stocked)
+    assert.is_nil(stocked[capes.id])                       -- 2 left need 4
+    ns.Tasks.stock({ buyBolts, capes }, obs(3, 4), {}, {}, stocked)
+    assert.is_true(stocked[capes.id])
+    local done = {}
+    ns.Tasks.stock({ buyBolts, capes }, obs(5, 9), {}, {}, done)
+    assert.is_nil(done[capes.id])                          -- every craft made
   end)
 end)
