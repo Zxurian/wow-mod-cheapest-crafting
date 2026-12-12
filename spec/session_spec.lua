@@ -265,6 +265,18 @@ describe("Session.replan", function()
     assert.equal(6, ns.Tasks.toBuy(step, ns.Obs.forTasks(g)))
   end)
 
+  it("keeps the full quantity when crafted products switch to buying", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    ns.Obs.addCrafted(g.obs, "Main-R", 3840, 1)
+    g.chars["Main-R"].counts = { [4307] = 1 }
+    g.scrapes[4307] = scrape(40)
+    ns.Session.replan(g, args{ inventory = { [4307] = 1 } })
+    assert.is_true(plan.rootBuy); assert.equal(4, plan.quantity)
+    local step = ids(plan)["buy:Main-R:4307"]
+    assert.equal(4, step.quantity)
+    assert.equal(3, ns.Tasks.toBuy(step, ns.Obs.forTasks(g)))   -- ends with the 4 asked for
+  end)
+
   it("skips plans with work on other characters", function()
     local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
     table.insert(plan.steps, { id = "mail:Main-R>Alt-R:2996", kind = "mail", char = "Main-R", from = "Main-R",

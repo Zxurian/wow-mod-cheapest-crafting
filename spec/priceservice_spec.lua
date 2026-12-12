@@ -18,6 +18,12 @@ describe("PriceService", function()
       assert.equal(77, price); assert.equal("adapter", source)
     end)
 
+    it("a fresh scrape with nothing listed beats the adapter: no AH price", function()
+      local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {} } },
+                    adapter = function() return 77 end, now = function() return 100 end }
+      assert.is_nil((p:ahUnit(1))); assert.is_nil(p:ahCost(1, 5))
+    end)
+
     it("a fresh scrape beats the adapter", function()
       local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {{unitPrice=10,quantity=3},
                                                                                 {unitPrice=20,quantity=5}} } },

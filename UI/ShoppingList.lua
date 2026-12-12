@@ -76,7 +76,7 @@ local function auctionBar(c)
   local buyLabel, enabled
   if q and q.state == "confirm" then
     buyLabel, enabled = "Confirm " .. q.qty .. " " .. Kit.ItemName(q.itemID) .. " — " .. ns.Money.format(q.total), true
-  elseif q and q.state == "buying" then
+  elseif q and (q.state == "buying" or q.state == "waitConfirm") then
     buyLabel = "Buying…"
   elseif q then
     buyLabel = "Getting price…"
@@ -94,6 +94,14 @@ local function auctionBar(c)
   local buy = c:Button(186, c.y, CONTENT_WIDTH - 194, 22, buyLabel, function() App:BuyNext() end)
   if not enabled then buy:Disable() end
   c.y = c.y + 28
+
+  local byHand = {}
+  for itemID in pairs(ah.byHand or {}) do byHand[#byHand + 1] = Kit.ItemName(itemID) end
+  if #byHand > 0 then
+    table.sort(byHand)
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.GREY .. "Buy by hand: " .. table.concat(byHand, ", ") .. "|r")
+    c.y = c.y + 16
+  end
 
   local p = ah.prompt
   if p then

@@ -14,7 +14,8 @@ local SEARCH_TIMEOUT = 5
 -- open: the AH is open; run: the scrape in progress; skip: items Buy next passes over
 -- this visit; quote / prompt: Buy next (Game/AuctionHouse buy part); note: what the
 -- last scrape changed, shown on the Shopping List.
-App.ah = { open = false, run = nil, skip = {}, quote = nil, prompt = nil, note = nil }
+-- byHand: items Buy next can't buy (not commodities).
+App.ah = { open = false, run = nil, skip = {}, byHand = {}, quote = nil, prompt = nil, note = nil }
 
 local function has(name) return C_AuctionHouse ~= nil and C_AuctionHouse[name] ~= nil end
 
@@ -28,7 +29,9 @@ local function readResults(itemID)
   local n = has("GetNumCommoditySearchResults") and C_AuctionHouse.GetNumCommoditySearchResults(itemID) or 0
   for i = 1, n do
     local r = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
-    if r then out[#out + 1] = r end
+    -- Your own auctions come back as rows of their own (separateOwnerItems): they
+    -- can't be bought, so they are neither supply nor a price to compare with.
+    if r and not r.containsOwnerItem then out[#out + 1] = r end
   end
   return out
 end
@@ -158,29 +161,77 @@ end
 -- (StartCommoditiesPurchase needs that click); when the price comes back within the
 -- guard, the purchase is confirmed at once. If the client won't confirm outside a
 -- click, that is remembered and the button asks for a second click instead.
---   quote = { itemID, qty, baseline, total, state = "quoting"|"confirm"|"prompt"|"buying" }
+--   quote = { itemID, qty, baseline, total, foreign, token,
+--             state = "quoting"|"confirm"|"prompt"|"waitConfirm"|"buying" }
 --------------------------------------------------------------------------------
 local FRESH = 3600
+local ANSWER_TIMEOUT = 15
 
 local function cancelQuote()
   if App.ah.quote and has("CancelCommoditiesPurchase") then C_AuctionHouse.CancelCommoditiesPurchase() end
   App.ah.quote, App.ah.prompt = nil, nil
 end
 
+local function what(q) return q.qty .. " " .. nameOf(q.itemID) end
+
+local function throttleReady()
+  return not has("IsThrottledMessageSystemReady") or C_AuctionHouse.IsThrottledMessageSystemReady()
+end
+
+local function expired()
+  return has("GetQuoteDurationRemaining") and (C_AuctionHouse.GetQuoteDurationRemaining() or 0) <= 0
+end
+
+-- The server's answer (a price, or the purchase result) may never come: after a while
+-- the quote is dropped so the button works again. One-off, checked by token.
+local quoteToken = 0
+local function expectAnswer(q)
+  quoteToken = quoteToken + 1
+  local token = quoteToken
+  q.token = token
+  C_Timer.After(ANSWER_TIMEOUT, function()
+    if App.ah.quote == q and q.token == token and (q.state == "quoting" or q.state == "buying") then
+      App:Say("No answer from the Auction House for " .. what(q) .. ".")
+      cancelQuote()
+      App:Refresh()
+    end
+  end)
+end
+
+-- Confirms the quoted purchase; waits for the AH throttle first (the READY event
+-- confirms then).
 local function confirm(q)
+  if not throttleReady() then
+    q.state = "waitConfirm"
+    App:Refresh()
+    return
+  end
   q.state = "buying"
+  expectAnswer(q)
   C_AuctionHouse.ConfirmCommoditiesPurchase(q.itemID, q.qty)
   App:Refresh()
 end
 
-local function what(q) return q.qty .. " " .. nameOf(q.itemID) end
+-- The quote is too old to confirm: drop it; the next click asks again.
+local function dropExpired(q)
+  App:Say("The price for " .. what(q) .. " expired: click Buy next to ask again.")
+  cancelQuote()
+  App:Refresh()
+end
 
 -- The row Buy next would buy, with how many (capped at what the scrape shows listed).
+-- Items that aren't commodities are left to buy by hand (ah.byHand).
 function App:NextToBuy()
-  local row = ns.Buying.nextAH(self:Compute().list, self.ah.skip)
-  if not row then return nil end
-  local s = ns.Buying.scraped(self.global.scrapes[row.itemID], row.toBuy, time(), FRESH)
-  return row, s
+  local list = self:Compute().list
+  while true do
+    local row = ns.Buying.nextAH(list, self.ah.skip)
+    if not row then return nil end
+    if isCommodity(row.itemID) then
+      return row, ns.Buying.scraped(self.global.scrapes[row.itemID], row.toBuy, time(), FRESH)
+    end
+    self.ah.skip[row.itemID] = true
+    self.ah.byHand[row.itemID] = true
+  end
 end
 
 function App:BuyNext()
@@ -188,9 +239,8 @@ function App:BuyNext()
   if not ah.open or ah.prompt or ah.run then return end
   local q = ah.quote
   if q and q.state == "confirm" then
-    local left = has("GetQuoteDurationRemaining") and C_AuctionHouse.GetQuoteDurationRemaining() or 1
-    if left > 0 then return confirm(q) end
-    ah.quote = nil   -- the price expired: ask again
+    if expired() then return dropExpired(q) end
+    return confirm(q)
   elseif q then
     return   -- waiting for the server
   end
@@ -202,8 +252,21 @@ function App:BuyNext()
   if not row then return end
   if not s.fresh then
     -- No recent scrape to compare with: search it first; the next click buys.
-    ah.checking = row.itemID
-    self:ScrapeItems({ row.itemID }, function() ah.checking = nil end)
+    local itemID = row.itemID
+    ah.checking = itemID
+    self:ScrapeItems({ itemID }, function()
+      ah.checking = nil
+      local again = ns.Buying.scraped(self.global.scrapes[itemID], 1, time(), FRESH)
+      if not again.fresh then
+        ah.skip[itemID] = true
+        self:Say("No answer for " .. nameOf(itemID) .. ": skipped.")
+      end
+    end)
+    return
+  end
+  if not throttleReady() then
+    -- Asking for a price needs this click; the throttle would drop it.
+    self:Say("The Auction House is busy: click again in a moment.")
     return
   end
   if s.listed == 0 then
@@ -212,8 +275,12 @@ function App:BuyNext()
     self:Refresh()
     return
   end
-  ah.quote = { itemID = row.itemID, qty = s.qty, baseline = s.cost, state = "quoting" }
+  local q2 = { itemID = row.itemID, qty = s.qty, baseline = s.cost, state = "quoting" }
+  ah.quote = q2
+  expectAnswer(q2)
+  ah.starting = true
   C_AuctionHouse.StartCommoditiesPurchase(row.itemID, s.qty)
+  ah.starting = false
   self:Refresh()
 end
 
@@ -223,6 +290,7 @@ function App:GuardAnswer(kind)
   local p, q = ah.prompt, ah.quote
   if not (p and q) then return end
   if kind == "buy" then
+    if expired() then return dropExpired(q) end
     ah.prompt = nil
     confirm(q)
     return
@@ -240,6 +308,14 @@ local function onPrice(_, _, total)
   local ah = App.ah
   local q = ah.quote
   if not (q and q.state == "quoting") or total == nil then return end   -- not a price we asked for
+  if q.foreign then
+    -- Another purchase was started after ours: this price may be for it, and the
+    -- server now holds that quote, not ours. Never confirm on it.
+    App:Say("Another purchase was started: click Buy next to ask for " .. what(q) .. " again.")
+    ah.quote = nil
+    App:Refresh()
+    return
+  end
   q.total = total
   if GetMoney and GetMoney() < total then
     App:Say("Not enough gold for " .. what(q) .. " (" .. ns.Money.format(total) .. ").")
@@ -261,6 +337,14 @@ local function onPrice(_, _, total)
 end
 
 App:OnEnableDo(function(app)
+  -- Notice purchases started by anything else (Blizzard's buy panel, another addon):
+  -- a hook on the API function, not on any frame.
+  if has("StartCommoditiesPurchase") then
+    hooksecurefunc(C_AuctionHouse, "StartCommoditiesPurchase", function()
+      local q = app.ah.quote
+      if q and not app.ah.starting then q.foreign = true end
+    end)
+  end
   app:SafeRegister(AuctionHouse, "COMMODITY_PRICE_UPDATED", onPrice)
   app:SafeRegister(AuctionHouse, "COMMODITY_PRICE_UNAVAILABLE", function()
     local q = app.ah.quote
@@ -297,7 +381,7 @@ end)
 App:OnEnableDo(function(app)
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_SHOW", function()
     app.ah.open = true
-    app.ah.skip = {}
+    app.ah.skip, app.ah.byHand = {}, {}
     app:Refresh()
   end)
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_CLOSED", function()
@@ -308,6 +392,10 @@ App:OnEnableDo(function(app)
   end)
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
     if app.ah.run and app.ah.run.waiting then sendNext() end
+    local q = app.ah.quote
+    if q and q.state == "waitConfirm" then
+      if expired() then dropExpired(q) else confirm(q) end
+    end
   end)
   app:SafeRegister(AuctionHouse, "COMMODITY_SEARCH_RESULTS_UPDATED", onResults)
   app:SafeRegister(AuctionHouse, "COMMODITY_SEARCH_RESULTS_ADDED", onResults)

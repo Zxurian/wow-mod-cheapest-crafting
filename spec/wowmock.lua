@@ -565,14 +565,18 @@ function M.new(data)
     GetNumCommoditySearchResults = function(id) return #(w.ah.listings[id] or {}) end,
     GetCommoditySearchResultInfo = function(id, i)
       local l = sortedListings(id)[i]
-      return l and { itemID = id, unitPrice = l.unitPrice, quantity = l.quantity, auctionID = i }
+      return l and { itemID = id, unitPrice = l.unitPrice, quantity = l.quantity, auctionID = i,
+                     containsOwnerItem = l.own or false, numOwnerItems = l.own and l.quantity or 0 }
     end,
     HasFullCommoditySearchResults = function() return true end,
     RequestMoreCommoditySearchResults = function() return false end,
     IsThrottledMessageSystemReady = function() return not w.ah.throttled end,
-    GetQuoteDurationRemaining = function() return 30 end,
+    GetQuoteDurationRemaining = function() return w.ah.quoteLeft or 30 end,
+    -- The server keeps one pending quote; w.ah.dropStart loses the answer.
     StartCommoditiesPurchase = restricted("StartCommoditiesPurchase", function(id, qty)
       table.insert(w.ah.starts, { itemID = id, quantity = qty })
+      w.ah.pending = { itemID = id, quantity = qty }
+      if w.ah.dropStart then return end
       later(function()
         if qty > listed(id) then w:fire("COMMODITY_PRICE_UNAVAILABLE") return end
         local total = math.floor(costOf(id, qty) * w.ah.markup / 100)
@@ -581,8 +585,11 @@ function M.new(data)
     end, true),
     ConfirmCommoditiesPurchase = restricted("ConfirmCommoditiesPurchase", function(id, qty)
       table.insert(w.ah.confirms, { itemID = id, quantity = qty })
+      local p = w.ah.pending
+      w.ah.pending = nil
       later(function()
-        if w.ah.failNext then
+        -- Confirm must match the pending quote (same item and quantity), as in game.
+        if w.ah.failNext or not p or p.itemID ~= id or p.quantity ~= qty or (w.ah.quoteLeft or 30) <= 0 then
           w.ah.failNext = nil
           w:fire("COMMODITY_PURCHASE_FAILED")
           return
@@ -599,7 +606,7 @@ function M.new(data)
         w:fire("BAG_UPDATE_DELAYED")
       end)
     end),
-    CancelCommoditiesPurchase = function() w.ah.cancels = w.ah.cancels + 1 end,
+    CancelCommoditiesPurchase = function() w.ah.cancels = w.ah.cancels + 1; w.ah.pending = nil end,
   }
 
   if data.tsm then

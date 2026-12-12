@@ -27,10 +27,11 @@ function PriceService:scrape(itemID)
 end
 
 -- Whether itemID was scraped recently enough to beat a 3rd-party estimate: real
--- listings seen at the AH just now are better than any market average.
+-- listings seen at the AH just now are better than any market average, and a recent
+-- scrape that found none listed means it can't be bought there now (no AH price).
 function PriceService:freshScrape(itemID)
   local rec = self.scrapes[itemID]
-  return rec ~= nil and rec.listings ~= nil and #rec.listings > 0 and rec.scannedAt ~= nil
+  return rec ~= nil and rec.listings ~= nil and rec.scannedAt ~= nil
     and self.now() - rec.scannedAt <= self.freshFor
 end
 

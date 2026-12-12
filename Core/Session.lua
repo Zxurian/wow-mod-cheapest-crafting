@@ -262,6 +262,12 @@ function Session.replan(global, a)
                           crafterChoices = plan.crafterChoices, owner = plan.owner, order = plan.order }
         if scratch.quantity > 0 then
           Session.freeze(global, scratch, a)
+          if scratch.rootBuy and made > 0 then
+            -- Buying the product: the ones already crafted are in the bags and count
+            -- toward the buy step, so the step is for the plan's whole quantity.
+            scratch.quantity = plan.quantity
+            Session.freeze(global, scratch, a)
+          end
           local old, new = decisions(plan.steps), decisions(scratch.steps)
           local switched = {}
           for itemID, to in pairs(new) do

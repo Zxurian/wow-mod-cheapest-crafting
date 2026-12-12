@@ -61,7 +61,7 @@ App.merchantSkip = {}
 -- skipped for the rest of the visit (bag counts arrive a moment later).
 function App:GuardedMerchantBuy(itemID, n)
   local index = self.merchantItems and self.merchantItems[itemID]
-  if not index or n <= 0 or self.merchantPrompt then return end
+  if not index or n <= 0 or self.merchantPrompt or self.merchantSkip[itemID] then return end
   local info = C_MerchantFrame.GetItemInfo(index)
   local price = info and info.price
   local known = self.merchantKnown and self.merchantKnown[itemID]

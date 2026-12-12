@@ -339,6 +339,12 @@ describe("in game (fake client)", function()
       assert.is_nil(Mock.findAll(frame(w), function(o) return o.ccBuyItem == THREAD end)[1])
     end)
 
+    it("a second buy of the same item this visit does nothing", function()
+      local w = revisit()
+      w.ns.App:GuardedMerchantBuy(THREAD, 2); w.ns.App:GuardedMerchantBuy(THREAD, 2)
+      assert.same({ { itemID = THREAD, count = 2 } }, w.bought)
+    end)
+
     it("does not buy the same item twice on a quick second click", function()
       local w = revisit()
       Mock.findAll(frame(w), function(o) return o.ccBuyItem == THREAD end)[1]:Click(); w:runTimers()
@@ -537,12 +543,89 @@ describe("in game (fake client)", function()
         assert.same({}, w.ah.confirms)
       end)
 
+      it("leaves non-commodities to buy by hand", function()
+        local w = scraped()
+        w.ah.notCommodity[THREAD] = true
+        w.ns.App:Refresh(); w:runTimers()
+        local t = frameText(w)
+        assert.is_true(has(t, "Buy next: 9 Wool Cloth"), t)
+        assert.is_true(has(t, "Buy by hand: Fine Thread"), t)
+      end)
+
+      it("skips an item whose check never answers", function()
+        local w = scraped()
+        w:runTimers(4000)
+        w.ah.silent[THREAD] = true
+        click(w, "Buy next"); w:runTimers(); w:runTimers(6)
+        assert.is_true(chatHas(w, "No answer for Fine Thread: skipped."))
+        assert.is_table(Mock.findButton(frame(w), "Buy next: 9 Wool Cloth"))
+      end)
+
+      it("gives up on a price that never comes", function()
+        local w = scraped()
+        w.ah.dropStart = true
+        click(w, "Buy next"); w:runTimers()
+        assert.is_true(has(frameText(w), "Getting price"))
+        w:runTimers(16)
+        assert.is_true(chatHas(w, "No answer from the Auction House for 2 Fine Thread."))
+        local b = Mock.findButton(frame(w), "Buy next: 2 Fine Thread")
+        assert.is_table(b); assert.is_true(b:IsEnabled())
+      end)
+
+      it("asks again when the price expired before Buy anyway", function()
+        local w = scraped()
+        w.ah.markup = 110
+        click(w, "Buy next"); w:runTimers()
+        w.ah.quoteLeft = 0
+        click(w, "Buy anyway"); w:runTimers()
+        assert.same({}, w.ah.confirms)
+        assert.is_true(chatHas(w, "The price for 2 Fine Thread expired"))
+        assert.is_false(has(frameText(w), "above the scraped"))
+      end)
+
+      it("waits for the throttle before confirming", function()
+        local w = scraped()
+        click(w, "Buy next")
+        w.ah.throttled = true
+        w:runTimers()
+        assert.same({}, w.ah.confirms)
+        w.ah.throttled = false
+        w:fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY"); w:runTimers()
+        assert.same({ { itemID = THREAD, quantity = 2 } }, w.ah.confirms)
+        assert.is_true(chatHas(w, "Bought 2 Fine Thread"))
+      end)
+
+      it("does not ask for a price while the AH is busy", function()
+        local w = scraped()
+        w.ah.throttled = true
+        click(w, "Buy next"); w:runTimers()
+        assert.same({}, w.ah.starts); assert.is_true(chatHas(w, "The Auction House is busy"))
+      end)
+
+      it("drops its price when another purchase starts meanwhile", function()
+        local w = scraped()
+        click(w, "Buy next")
+        w.hardware = true; w.env.C_AuctionHouse.StartCommoditiesPurchase(WOOL, 1); w.hardware = false
+        w:runTimers()
+        assert.same({}, w.ah.confirms)
+        assert.is_true(chatHas(w, "Another purchase was started"))
+        assert.is_table(Mock.findButton(frame(w), "Buy next: 2 Fine Thread"))
+      end)
+
       it("says when gold is short", function()
         local w = scraped()
         w.money = 1
         click(w, "Buy next"); w:runTimers()
         assert.same({}, w.ah.confirms); assert.is_true(chatHas(w, "Not enough gold for 2 Fine Thread (2s)"))
       end)
+    end)
+
+    it("leaves your own listings out of the scrape", function()
+      local w = ahWorld{ [WOOL] = listing(50), [THREAD] = { { unitPrice = 10, quantity = 50, own = true },
+                                                            { unitPrice = 100, quantity = 100 } },
+                         [BOLT] = listing(400, 50), [SHOULDERS] = listing(3000, 5) }
+      scrape(w)
+      assert.same({ { unitPrice = 100, quantity = 100 } }, w.ns.App.global.scrapes[THREAD].listings)
     end)
 
     it("skips items that are not commodities", function()
