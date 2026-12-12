@@ -2,38 +2,33 @@
 -- the addon version changed since this account last saw it.
 local _, ns = ...
 local App = ns.App
-local AceGUI = LibStub("AceGUI-3.0")
+local Kit = ns.Kit
+
+local WIDTH, HEIGHT = 520, 440
+local CONTENT_WIDTH = WIDTH - 50
 
 local ChangelogWindow = {}
 
 function ChangelogWindow:Show(entries)
-  if not self.widget then
-    local f = AceGUI:Create("Frame")
-    f:SetTitle("Cheapest Crafting — Changelog")
-    f:SetLayout("Fill")
-    f:SetWidth(520)
-    f:SetHeight(420)
-    f:SetCallback("OnClose", function() end)
-    f.frame:SetFrameStrata("HIGH")  -- AceGUI uses FULLSCREEN_DIALOG; stay below the game's popups
-    self.widget = f
+  if not self.frame then
+    local f = Kit.Window("CheapestCraftingChangelog", "Cheapest Crafting — Changelog", WIDTH, HEIGHT,
+                         { movable = true, escape = true })
+    self.frame = f
+    local inset = Kit.PlaceInset(f, 30, 28)
+    local _, content = Kit.Scroll(inset, CONTENT_WIDTH)
+    self.canvas = Kit.Canvas(content, CONTENT_WIDTH)
   end
-  self.widget:Show()
-  self.widget:ReleaseChildren()
-  local scroll = AceGUI:Create("ScrollFrame")
-  scroll:SetLayout("List")
-  self.widget:AddChild(scroll)
+  local c = self.canvas
+  c:Reset()
   for _, entry in ipairs(entries) do
-    local h = AceGUI:Create("Heading")
-    h:SetText(entry.version .. " - " .. entry.date)
-    h:SetFullWidth(true)
-    scroll:AddChild(h)
+    c:Header(entry.version .. "  " .. Kit.GREY .. entry.date .. "|r")
     for _, line in ipairs(entry.lines) do
-      local l = AceGUI:Create("Label")
-      l:SetFullWidth(true)
-      l:SetText("• " .. line)
-      scroll:AddChild(l)
+      local fs = c:Text(18, c.y, CONTENT_WIDTH - 26, "• " .. line, { wrap = true, font = GameFontHighlight })
+      c.y = c.y + math.max(14, fs:GetStringHeight()) + 4
     end
   end
+  c:Finish()
+  self.frame:Show()
 end
 
 local function addonVersion()

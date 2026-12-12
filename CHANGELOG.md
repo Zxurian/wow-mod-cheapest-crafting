@@ -3,6 +3,14 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.2.1] - 2026-12-12
+- All windows now use the game's own window style (title bar, close button, scroll bar, tabs) instead of plain grey frames.
+- Craft Chain: item icons, arrow buttons to expand and collapse, a table with Need / Buy / Craft / Use / Crafter columns, raw materials with icons, and a cleaner profit panel.
+- "How many to make" updates as you type and has up/down arrows (mouse wheel works too).
+- Shopping List and Task List rebuilt with icons; fixed the Shopping List opening empty.
+- Minimap button sits on the minimap's edge; shift-click it for Options. Options open in the game's Settings panel.
+- Mining is now a profession you can include, so smelting ore is compared with buying bars.
+
 ## [0.2.0] - 2026-12-11
 - Craft Chain window beside the profession window: reagent tree with buy and craft costs (cheaper in green), per-line Buy/Craft and crafter choice, "How many to make", raw materials, leftovers and a profit panel; "Add to Shopping List".
 - Shopping List window (Auction House, Vendor, Done; vendor lots and vendor name/zone; Estimated/Actual prices) with buttons on the profession window and the Auction House.

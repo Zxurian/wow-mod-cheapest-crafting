@@ -1,15 +1,24 @@
 -- Hand-built minimap button (our own frame on the minimap edge). Left-click: Task
--- List; right-click: Shopping List; drag: move around the edge.
+-- List; right-click: Shopping List; shift-click: Options; drag: move around the edge.
 local _, ns = ...
 local App = ns.App
 
-local RADIUS = 80
+local EDGE = 5   -- how far past the minimap's edge the button's centre sits
 local button
+
+-- On the minimap's ring whatever its size (the Mainline minimap is larger than the
+-- classic one).
+local function radius()
+  local w = Minimap:GetWidth()
+  if not w or w <= 0 then w = 140 end
+  return w / 2 + EDGE
+end
 
 local function place()
   local a = math.rad(App.profile.minimap.angle or 225)
+  local r = radius()
   button:ClearAllPoints()
-  button:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * RADIUS, math.sin(a) * RADIUS)
+  button:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
 end
 
 local function onDragUpdate()
@@ -44,7 +53,9 @@ local function create()
   border:SetPoint("TOPLEFT")
 
   button:SetScript("OnClick", function(_, mouse)
-    if mouse == "RightButton" then
+    if IsShiftKeyDown() then
+      App.commands.options()
+    elseif mouse == "RightButton" then
       App.commands.list()
     else
       App.commands.tasks()
@@ -55,7 +66,10 @@ local function create()
   button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Cheapest Crafting")
-    GameTooltip:AddLine("Left: tasks, Right: shopping list", 1, 1, 1)
+    GameTooltip:AddLine("Left-click: Task List", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: Shopping List", 1, 1, 1)
+    GameTooltip:AddLine("Shift-click: Options", 1, 1, 1)
+    GameTooltip:AddLine("Drag: move", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
   button:SetScript("OnLeave", function() GameTooltip:Hide() end)

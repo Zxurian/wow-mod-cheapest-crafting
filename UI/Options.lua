@@ -1,5 +1,6 @@
--- Options: the AceConfig table from Core/OptionsTable.lua, registered in the game's
--- AddOns settings and openable with /cc options.
+-- Options: the AceConfig table from Core/OptionsTable.lua, shown in the game's own
+-- Settings panel (AddOns tab) and opened there by /cc options or shift-click on the
+-- minimap button.
 local _, ns = ...
 local App = ns.App
 
@@ -17,6 +18,10 @@ App:OnEnableDo(function(app)
       end,
     })
   end)
-  AceConfigDialog:AddToBlizOptions("CheapestCrafting", "Cheapest Crafting")
-  app.commands.options = function() AceConfigDialog:Open("CheapestCrafting") end
+  local _, categoryID = AceConfigDialog:AddToBlizOptions("CheapestCrafting", "Cheapest Crafting")
+  app.commands.options = function()
+    local ok = categoryID and Settings and Settings.OpenToCategory
+      and pcall(Settings.OpenToCategory, categoryID)
+    if not ok then AceConfigDialog:Open("CheapestCrafting") end
+  end
 end)

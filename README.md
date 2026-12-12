@@ -16,7 +16,7 @@ Crafting removes that friction in three steps:
 
 ## Status
 
-Version 0.2.0 is the first version that runs in game: it records your characters,
+Version 0.2.x is the first version that runs in game: it records your characters,
 professions, recipes, vendors, bags/bank, mail and crafts; prices through TSM,
 Auctionator, Auctioneer or its own data; and shows the Craft Chain, Shopping List and
 Task List windows, Options, a minimap button and this changelog on update.
@@ -45,7 +45,8 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
 - Open a profession: the **Craft Chain** window opens beside it for the selected recipe.
 - `/cc` — Task List · `/cc list` — Shopping List · `/cc options` — Options ·
   `/cc changelog` — changelog.
-- Minimap button: left-click Task List, right-click Shopping List, drag to move.
+- Minimap button: left-click Task List, right-click Shopping List, shift-click Options,
+  drag to move.
 - Options are also under the game's AddOns settings as **Cheapest Crafting**.
 
 ## Development
@@ -63,8 +64,10 @@ make changelog  # regenerate Changelog.lua from CHANGELOG.md
 ```
 
 - `Core/` is pure Lua 5.1 with no WoW API calls, so it can be tested out of game (a test
-  enforces it). `Game/` (event capture), `UI/` (AceGUI windows) and `Main.lua` (the
-  AceAddon) run only in game.
+  enforces it). `Game/` (event capture), `UI/` (windows built from the game's own
+  templates) and `Main.lua` (the AceAddon) need the game; `spec/ingame_spec.lua` drives
+  them through a small fake client (`spec/wowmock.lua`) to catch errors and missing
+  content before testing in game.
 - `CHANGELOG.md` is the source of truth for the in-game changelog; after editing it,
   run `make changelog`. A test fails if the two disagree.
 - Libraries (Ace3) are pulled in by the packager from `.pkgmeta` and are not committed.
