@@ -3,6 +3,13 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.5.0] - 2026-12-12
+- Task List: every line states its task's total: **Obtain N item** (was "Buy …" / "Take … from the bank", which counted down) or **Craft N item**; Mail and Waiting lines are unchanged.
+- Task List: new columns **Alts**, **In Bank**, **On Hand**, **Required**. Alts adds up your other characters' bags and banks; hover it for each one.
+- Task List: a line stays ticked once met, so crafting that uses up its items no longer unticks it.
+- Task List: "Making" is now **Work Orders**. When a work order's crafter once had everything for its remaining crafts in the bags and some has since left, a red line under it says what is short.
+- Chain tab: "Add to Task List" is now **Add Work Order**.
+
 ## [0.4.5] - 2026-12-12
 - Task List: each recipe under "Making" has a **View Chain** button that opens the Chain tab on that recipe, at that quantity, with the Buy/Craft choices of that work order.
 

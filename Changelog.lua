@@ -3,6 +3,17 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.5.0",
+    date = "2026-12-12",
+    lines = {
+      "Task List: every line states its task's total: **Obtain N item** (was \"Buy …\" / \"Take … from the bank\", which counted down) or **Craft N item**; Mail and Waiting lines are unchanged.",
+      "Task List: new columns **Alts**, **In Bank**, **On Hand**, **Required**. Alts adds up your other characters' bags and banks; hover it for each one.",
+      "Task List: a line stays ticked once met, so crafting that uses up its items no longer unticks it.",
+      "Task List: \"Making\" is now **Work Orders**. When a work order's crafter once had everything for its remaining crafts in the bags and some has since left, a red line under it says what is short.",
+      "Chain tab: \"Add to Task List\" is now **Add Work Order**.",
+    },
+  },
+  {
     version = "0.4.5",
     date = "2026-12-12",
     lines = {

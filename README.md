@@ -43,14 +43,17 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
 ## Usage
 
 - Open a profession: the **Cheapest Crafting** window opens beside it on the Chain tab for
-  the selected recipe. Click a Buy or Craft cost to choose it; **Add to Task List** adds
-  the chain as a plan, whose tasks are fixed from then on (only their progress changes).
+  the selected recipe. Click a Buy or Craft cost to choose it; **Add Work Order** adds
+  the chain as a work order, whose tasks are fixed from then on (only their progress changes).
   Drag the window anywhere; Options has "Reset window position".
-- Task List: steps tick from your bags (not the bank), mail and crafts; at a mailbox,
+- Task List: each line states its total ("Obtain 9 Wool Cloth", "Craft 3 …") with columns
+  Alts (your other characters' bags + bank; hover for each), In Bank, On Hand and Required.
+  Steps tick from your bags (not the bank), mail and crafts, and stay ticked once met; at a mailbox,
   **Mail** sends a mail step's items; at a merchant, the Shopping List's **Buy** buttons buy
   what is missing. Adding more combines into the same list. A plan leaves the list once its
-  final item is made. **View Chain** beside a recipe under "Making" opens it on the Chain tab
-  at that quantity.
+  final item is made. **View Chain** beside a recipe under "Work Orders" opens it on the Chain tab
+  at that quantity. A red line under a work order says what is short when materials its
+  remaining crafts need have left the crafter's bags.
 - At the Auction House the Shopping List opens itself; **Scrape Auction House** at its top
   searches everything your plans use; your plans switch between buying and
   crafting where the prices say so, and a note says what changed. **Buy next** buys the

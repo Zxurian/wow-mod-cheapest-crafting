@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Cheapest Crafting
-## Version: 0.4.5
+## Version: 0.5.0
 ## Author: zxurian
 ## Notes: Finds the cheapest way to craft anything and walks you through it.
 ## SavedVariables: CheapestCraftingDB
