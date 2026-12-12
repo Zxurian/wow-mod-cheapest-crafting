@@ -385,7 +385,23 @@ App:OnEnableDo(function(app)
   end)
 end)
 
+-- Debug: "/cc clearah" forgets every saved Auction House price (scrapes and your own
+-- searches), which items aren't commodities, and whether confirming needs a click.
+function App:ClearAuctionData()
+  local n = 0
+  for _ in pairs(self.global.scrapes) do n = n + 1 end
+  self.ah.run, self.ah.checking, self.ah.note = nil, nil, nil
+  cancelQuote()
+  self.global.scrapes = {}
+  self.notCommodity = {}
+  self.ah.skip, self.ah.byHand = {}, {}
+  self.profile.confirmNeedsClick = false
+  self:Say("Cleared all saved Auction House data (" .. n .. " items).")
+  self:Refresh()
+end
+
 App:OnEnableDo(function(app)
+  app.commands.clearah = function() app:ClearAuctionData() end
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_SHOW", function()
     app.ah.open = true
     app.ah.skip, app.ah.byHand = {}, {}

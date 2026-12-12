@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.4.2",
+    date = "2026-12-12",
+    lines = {
+      "Debug: `/cc clearah` clears all saved Auction House data — every scraped or captured price, which items aren't commodities, and whether buying needs a confirm click.",
+    },
+  },
+  {
     version = "0.4.1",
     date = "2026-12-12",
     lines = {

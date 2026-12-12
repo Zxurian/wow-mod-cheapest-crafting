@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.4.2] - 2026-12-12
+- Debug: `/cc clearah` clears all saved Auction House data — every scraped or captured price, which items aren't commodities, and whether buying needs a confirm click.
+
 ## [0.4.1] - 2026-12-12
 - Fixed an error when opening the window at the Auction House (and from the minimap while it was open): commodities are now told apart from gear by whether they stack, and by how the Auction House answers a search.
 - Auction House buy prices show a `~` in front whenever they aren't exact prices from a scrape in the last 15 minutes (the Chain tab's Buy costs and Cheapest Build List, the Shopping List and its AH total). A scrape now counts as current for 15 minutes (it was an hour): for "Actual Prices", for beating the 3rd-party price source, and for Buy next.

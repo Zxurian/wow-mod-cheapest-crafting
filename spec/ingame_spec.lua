@@ -407,6 +407,19 @@ describe("in game (fake client)", function()
       assert.is_true(has(frameText(w), "AH total: ~"))
     end)
 
+    it("/cc clearah clears all saved Auction House data", function()
+      local w = ahWorld()
+      scrape(w)
+      w.ns.App.profile.confirmNeedsClick = true
+      w.ns.App.notCommodity[THREAD] = true
+      w:slashCmd("cc", "clearah")
+      assert.same({}, w.ns.App.global.scrapes)
+      assert.is_false(w.ns.App.profile.confirmNeedsClick)
+      assert.same({}, w.ns.App.notCommodity)
+      assert.is_true(chatHas(w, "Cleared all saved Auction House data (4 items)."))
+      assert.is_true(has(frameText(w), "AH total: ~"))
+    end)
+
     it("scrapes every item of the plans and shows Actual Prices", function()
       local w = ahWorld()
       scrape(w)

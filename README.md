@@ -60,7 +60,8 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
 - At a merchant: **Buy all from this vendor** buys the next item they sell per click, and
   asks first if their price went up by more than the price guard.
 - `/cc` — Task List · `/cc list` — Shopping List · `/cc chain` — Chain ·
-  `/cc options` — Options · `/cc changelog` — changelog.
+  `/cc options` — Options · `/cc changelog` — changelog ·
+  `/cc clearah` — (debug) clear all saved Auction House data.
 - Minimap button: left-click opens/closes the window, right-click Options, drag to move.
 - Options are also under the game's AddOns settings as **Cheapest Crafting**.
 
