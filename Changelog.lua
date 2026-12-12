@@ -3,6 +3,15 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.4.1",
+    date = "2026-12-12",
+    lines = {
+      "Fixed an error when opening the window at the Auction House (and from the minimap while it was open): commodities are now told apart from gear by whether they stack, and by how the Auction House answers a search.",
+      "Auction House buy prices show a `~` in front whenever they aren't exact prices from a scrape in the last 15 minutes (the Chain tab's Buy costs and Cheapest Build List, the Shopping List and its AH total). A scrape now counts as current for 15 minutes (it was an hour): for \"Actual Prices\", for beating the 3rd-party price source, and for Buy next.",
+      "Nothing is added to the Auction House window any more: the Shopping List opens itself at the Auction House when there is something to buy there, and **Scrape Auction House** is at the top of the Shopping List.",
+    },
+  },
+  {
     version = "0.4.0",
     date = "2026-12-12",
     lines = {

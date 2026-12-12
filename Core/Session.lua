@@ -145,15 +145,18 @@ end
 -- and its price. Returns { rows = { { itemID, quantity, have, toBuy, unit, cost, source } },
 -- total, unpriced }.
 local function buildList(result, ps, inventory)
-  local out = { rows = {}, total = 0, unpriced = 0 }
+  local out = { rows = {}, total = 0, unpriced = 0, approx = false }
   for itemID, qty in pairs(result.raw or {}) do
     local have = math.min(qty, inventory[itemID] or 0)
     local toBuy = qty - have
     local cost, source = ps:buyCost(itemID, toBuy > 0 and toBuy or qty)
     local unit = ps:buyUnit(itemID)
     if toBuy == 0 then cost = 0 end
+    -- An AH price not from a scrape in the last 15 minutes is an estimate ("~").
+    local approx = ps:approxBuy(itemID, toBuy > 0 and toBuy or qty)
+    if approx and toBuy > 0 then out.approx = true end
     out.rows[#out.rows + 1] = { itemID = itemID, quantity = qty, have = have, toBuy = toBuy,
-                                unit = unit, cost = cost, source = source }
+                                unit = unit, cost = cost, source = source, approx = approx }
     if cost == nil then out.unpriced = out.unpriced + 1 else out.total = out.total + cost end
   end
   table.sort(out.rows, function(x, y) return x.itemID < y.itemID end)
@@ -161,7 +164,8 @@ local function buildList(result, ps, inventory)
 end
 
 -- a = { global, charKey, faction, inventory, adapter, now, recipeID, quantity, choices, crafterChoices }
--- Returns { result, profit, sell = { unit, source, age }, build, inventory }. Profit always uses
+-- Returns { result, profit, sell = { unit, source, age }, build, inventory,
+-- approx(itemID, qty) -> whether buying that is an AH estimate (shown with "~") }. Profit always uses
 -- the full chain (market decisions, no inventory).
 function Session.chain(a)
   local global = a.global
@@ -175,7 +179,8 @@ function Session.chain(a)
   local unit, source, age = ps:ahUnit(recipe.output.itemID)
   local sell = { unit = unit, source = source, age = age }
   return { result = result, profit = ns.Profit.compute(result.full, recipe, unit), sell = sell,
-           build = buildList(result, ps, a.inventory or {}), inventory = a.inventory or {} }
+           build = buildList(result, ps, a.inventory or {}), inventory = a.inventory or {},
+           approx = function(itemID, qty) return ps:approxBuy(itemID, qty) end }
 end
 
 -- Adds a plan and, given a (see freeze), works out its tasks now. Observations and

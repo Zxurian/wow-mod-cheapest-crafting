@@ -5,20 +5,20 @@ local _, ns = ...
 local ShoppingList = {}
 ns.ShoppingList = ShoppingList
 
--- Builder's call: a scrape this recent still counts as "Actual" prices.
-local DEFAULT_ACTUAL_MAX_AGE = 3600
 
 local function sortRows(rows)
   table.sort(rows, function(a, b) return a.itemID < b.itemID end)
 end
 
 -- planned: Planner.solveAll result (uses raw + remaining); prices: PriceService;
--- opts = { now, actualMaxAge = 3600 }.
+-- opts = { now, actualMaxAge = prices.freshFor (15 minutes) }.
+-- row.approx: an AH price that isn't exact (no fresh scrape, or not enough listed);
+-- list.ahApprox: any AH row is approximate.
 function ShoppingList.build(planned, prices, opts)
   opts = opts or {}
   local now = opts.now or 0
-  local maxAge = opts.actualMaxAge or DEFAULT_ACTUAL_MAX_AGE
-  local list = { ah = {}, vendor = {}, done = {}, vendorSubtotal = 0, ahTotal = 0, ahUnpriced = 0 }
+  local maxAge = opts.actualMaxAge or prices.freshFor or 900
+  local list = { ah = {}, vendor = {}, done = {}, vendorSubtotal = 0, ahTotal = 0, ahUnpriced = 0, ahApprox = false }
   local allActual = true
 
   for itemID, need in pairs(planned.raw or {}) do
@@ -66,6 +66,8 @@ function ShoppingList.build(planned, prices, opts)
       list.vendorSubtotal = list.vendorSubtotal + row.cost
     else
       list.ah[#list.ah + 1] = row
+      row.approx = row.cost ~= nil and (not row.actual or row.short)
+      if row.approx then list.ahApprox = true end
       if row.cost == nil then
         list.ahUnpriced = list.ahUnpriced + 1
       else

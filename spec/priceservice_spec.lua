@@ -24,11 +24,37 @@ describe("PriceService", function()
       assert.is_nil((p:ahUnit(1))); assert.is_nil(p:ahCost(1, 5))
     end)
 
+    it("a scrape older than 15 minutes no longer beats the adapter", function()
+      local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {{unitPrice=10,quantity=3}} } },
+                    adapter = function() return 77 end, now = function() return 901 end }
+      assert.same({77, "adapter"}, {p:ahUnit(1)})
+    end)
+
+    it("exact only from a scrape within 15 minutes that covers the quantity", function()
+      local now = 900
+      local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {{unitPrice=10,quantity=3},
+                                                                                {unitPrice=20,quantity=5}} } },
+                    now = function() return now end }
+      assert.is_true(p:exactAH(1, 8)); assert.is_false(p:exactAH(1, 9)); assert.is_false(p:exactAH(2, 1))
+      now = 901
+      assert.is_false(p:exactAH(1, 8))
+    end)
+
+    it("approxBuy: AH buy prices that aren't exact", function()
+      local p = ps{ vendor = { [3] = { price = 1, lot = 1 } },
+                    scrapes = { [1] = { scannedAt = 0, listings = {{unitPrice=10,quantity=3}} } },
+                    adapter = function() return 50 end, now = function() return 100 end }
+      assert.is_false(p:approxBuy(1, 3))   -- exact scrape
+      assert.is_true(p:approxBuy(1, 4))    -- more than is listed
+      assert.is_true(p:approxBuy(2, 1))    -- the adapter's estimate
+      assert.is_false(p:approxBuy(3, 1))   -- vendor
+    end)
+
     it("a fresh scrape beats the adapter", function()
       local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {{unitPrice=10,quantity=3},
                                                                                 {unitPrice=20,quantity=5}} } },
-                    adapter = function(id) return 77 end, now = function() return 3600 end }
-      assert.same({10, "scrape", 3600}, {p:ahUnit(1)})
+                    adapter = function(id) return 77 end, now = function() return 900 end }
+      assert.same({10, "scrape", 900}, {p:ahUnit(1)})
       assert.equal(70, p:ahCost(1, 5))
     end)
 

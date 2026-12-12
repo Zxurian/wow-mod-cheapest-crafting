@@ -66,6 +66,7 @@ function CraftChain:costCell(c, y, row, kind, cost, opts)
     numColor = Kit.GREY
   end
   local text = Kit.Money(cost, numColor)
+  if opts.approx then text = "~" .. text end   -- an AH estimate, not a recent scrape
   if opts.selected then c:Box(col.x + 4, y, col.w - 2, ROW - 1, unpack(SELECTED)) end
   if opts.choosable then
     local tip = kind == "buy" and "Click to buy this" or "Click to craft this"
@@ -124,7 +125,8 @@ function CraftChain:drawRow(c, row, byPath, index)
   local choice = node.choice
   if row.unneeded then choice = nil end   -- no gold box on lines that aren't used
   self:costCell(c, y, row, "buy", node.buyCost, {
-    cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable })
+    cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable,
+    approx = self.approx and self.approx(node.itemID, node.needed) })
   if node.recipeID then
     self:costCell(c, y, row, "craft", node.craftCost, {
       cheaper = craftable and cheaper == "craft" and node.craftCost ~= nil,
@@ -171,14 +173,15 @@ local function drawBuildList(c, build, leftovers)
       c:Text(BUILD.toBuy.x, y + 2, BUILD.toBuy.w, tostring(r.toBuy), { justify = "RIGHT" })
       local from = r.source == "vendor" and "Vendor" or (r.source == "ah" and "AH" or (Kit.ORANGE .. "?|r"))
       c:Text(BUILD.source.x, y + 2, BUILD.source.w, from, { justify = "RIGHT" })
-      c:Text(BUILD.each.x, y + 2, BUILD.each.w, Kit.Money(r.unit), { justify = "RIGHT" })
-      c:Text(BUILD.total.x, y + 2, BUILD.total.w, r.toBuy > 0 and Kit.Money(r.cost) or (Kit.GREY .. "—|r"),
+      local approx = r.approx and "~" or ""
+      c:Text(BUILD.each.x, y + 2, BUILD.each.w, approx .. Kit.Money(r.unit), { justify = "RIGHT" })
+      c:Text(BUILD.total.x, y + 2, BUILD.total.w, r.toBuy > 0 and (approx .. Kit.Money(r.cost)) or (Kit.GREY .. "—|r"),
              { justify = "RIGHT" })
       c.y = c.y + ROW
     end
     c:Divider(c.y + 1)
     c.y = c.y + 4
-    local total = Kit.Money(build.total)
+    local total = (build.approx and "~" or "") .. Kit.Money(build.total)
     if build.unpriced > 0 then total = total .. Kit.ORANGE .. " + " .. build.unpriced .. " unpriced|r" end
     c:Text(BUILD.source.x - 100, c.y, 166, "Total to buy", { font = GameFontNormal, justify = "RIGHT" })
     c:Text(BUILD.each.x, c.y, BUILD.each.w + BUILD.total.w + 4, total, { font = GameFontHighlight, justify = "RIGHT" })
@@ -262,6 +265,7 @@ function CraftChain:render(c, win)
   c.y = c.y + 3
 
   self.unclaimed = {}
+  self.approx = chain.approx
   for id, n in pairs(chain.inventory or {}) do self.unclaimed[id] = n end
   local byPath = nodeIndex(result.market, {})
   local rows = ns.ChainView.rows(result, S.expanded, function(id) return App:NameOf(id) end)

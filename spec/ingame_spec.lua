@@ -215,6 +215,14 @@ describe("in game (fake client)", function()
       assert.equal("craft", w.ns.CraftChain.state.choices["4314"])
     end)
 
+    it("shows ~ on AH buy prices that are estimates", function()
+      local w = chainWorld()
+      local cell = choiceCell(w, "4314/2997", "buy")        -- Bolts: the TSM estimate
+      assert.equal("~", cell:GetText():sub(1, 1), cell:GetText())
+      local craft = choiceCell(w, "4314/2997", "craft")      -- a craft cost is not an AH buy price
+      assert.are_not.equal("~", craft:GetText():sub(1, 1))
+    end)
+
     it("colours g, s and c in money", function()
       local w = chainWorld()
       assert.is_true(has(frameText(w), "|cffeda55fc|r"))
@@ -371,12 +379,33 @@ describe("in game (fake client)", function()
       return w
     end
     local function scrape(w)
-      Mock.findButton(w.env.AuctionHouseFrame, "Scrape Shopping List"):Click(); w:runTimers()
+      Mock.findButton(frame(w), "Scrape Auction House"):Click(); w:runTimers()
     end
     local function chatHas(w, needle)
       for _, line in ipairs(w.chat) do if has(line, needle) then return true end end
       return false
     end
+
+    it("opens the Shopping List at the AH, with nothing added to the AH window", function()
+      local w = ahWorld()
+      assert.is_true(frame(w):IsShown()); assert.equal(3, w.ns.Window.tab)
+      assert.is_nil(Mock.findButton(w.env.AuctionHouseFrame, "Shopping List"))
+      assert.is_nil(Mock.findButton(w.env.AuctionHouseFrame, "Scrape"))
+      assert.is_table(Mock.findButton(frame(w), "Scrape Auction House"))
+    end)
+
+    it("shows ~ on AH prices until a recent scrape prices them exactly", function()
+      local w = ahWorld()
+      local t = frameText(w)
+      assert.is_true(has(t, "AH total: ~"), t)
+      assert.is_true(has(t, "~4|cffc7c7cfs|r 50|cffeda55fc|r"), t)   -- Wool: 9 x 50c, the TSM estimate
+      scrape(w)
+      t = frameText(w)
+      assert.is_false(has(t, "~"), t)
+      w:runTimers(901)
+      w.ns.App:Refresh(); w:runTimers()        -- nothing redraws on a timer; the next event does
+      assert.is_true(has(frameText(w), "AH total: ~"))
+    end)
 
     it("scrapes every item of the plans and shows Actual Prices", function()
       local w = ahWorld()
@@ -545,7 +574,7 @@ describe("in game (fake client)", function()
 
       it("leaves non-commodities to buy by hand", function()
         local w = scraped()
-        w.ah.notCommodity[THREAD] = true
+        w.items[THREAD].stack = 1
         w.ns.App:Refresh(); w:runTimers()
         local t = frameText(w)
         assert.is_true(has(t, "Buy next: 9 Wool Cloth"), t)
@@ -628,11 +657,21 @@ describe("in game (fake client)", function()
       assert.same({ { unitPrice = 100, quantity = 100 } }, w.ns.App.global.scrapes[THREAD].listings)
     end)
 
-    it("skips items that are not commodities", function()
+    it("skips items that don't stack (not commodities)", function()
+      local w = ahWorld()
+      w.items[THREAD].stack = 1
+      scrape(w)
+      assert.same({ WOOL, BOLT, SHOULDERS }, w.ah.queries)
+    end)
+
+    it("learns from the search when an item is not a commodity", function()
       local w = ahWorld()
       w.ah.notCommodity[THREAD] = true
       scrape(w)
-      assert.same({ WOOL, BOLT, SHOULDERS }, w.ah.queries)
+      assert.same({ THREAD, WOOL, BOLT, SHOULDERS }, w.ah.queries)
+      assert.is_nil(w.ns.App.global.scrapes[THREAD])
+      local t = frameText(w)
+      assert.is_true(has(t, "Buy by hand: Fine Thread"), t); assert.is_true(has(t, "Buy next: 9 Wool Cloth"), t)
     end)
   end)
 

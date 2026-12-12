@@ -86,6 +86,15 @@ describe("Session", function()
     assert.is_nil(next(g.store.plans))
   end)
 
+  it("chain marks AH buy prices that aren't from a scrape in the last 15 minutes", function()
+    local fresh = ns.Session.chain(args{ recipeID = 3840, quantity = 1 })
+    local function row(chain, id) for _, r in ipairs(chain.build.rows) do if r.itemID == id then return r end end end
+    assert.is_false(row(fresh, 2589).approx); assert.is_false(row(fresh, 2320).approx)   -- scraped; vendor
+    assert.is_false(fresh.build.approx); assert.is_false(fresh.approx(2996, 2))
+    local old = ns.Session.chain(args{ recipeID = 3840, quantity = 1, now = function() return 901 end })
+    assert.is_true(row(old, 2589).approx); assert.is_true(old.build.approx); assert.is_true(old.approx(2996, 2))
+  end)
+
   it("a plan that buys its product finishes when bought", function()
     g.scrapes[4307] = { scannedAt = 0, listings = { { unitPrice = 40, quantity = 1000 } } }
     local p = ns.Session.addPlan(g, 3840, 3, {}, {}, "Main-R", 0, args())

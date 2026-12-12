@@ -406,7 +406,7 @@ function M.new(data)
     GetItemInfo = function(id)
       local it = w.items[id]
       if not it then return nil end
-      return it.name, "|Hitem:" .. id .. "|h", 1, 1, 1, "", "", 20, "", 134400, 0, 0, 0, it.bindType or 0
+      return it.name, "|Hitem:" .. id .. "|h", 1, 1, 1, "", "", it.stack or 20, "", 134400, 0, 0, 0, it.bindType or 0
     end,
     GetItemIconByID = function(id) return 134400 + id end,
     GetItemCount = function(id, includeBank)
@@ -561,7 +561,13 @@ function M.new(data)
         w:fire("COMMODITY_SEARCH_RESULTS_UPDATED", id)
       end)
     end,
-    GetItemCommodityStatus = function(id) return w.ah.notCommodity[id] and 1 or 2 end,
+    -- As on WoW: Forever: takes an item location, not an item ID.
+    GetItemCommodityStatus = function(item)
+      if type(item) ~= "table" then
+        error("bad argument #1 to 'GetItemCommodityStatus' (Usage: local isCommodity = C_AuctionHouse.GetItemCommodityStatus(item))", 2)
+      end
+      return 2
+    end,
     GetNumCommoditySearchResults = function(id) return #(w.ah.listings[id] or {}) end,
     GetCommoditySearchResultInfo = function(id, i)
       local l = sortedListings(id)[i]

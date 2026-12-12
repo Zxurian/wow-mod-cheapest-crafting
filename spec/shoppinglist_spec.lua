@@ -63,6 +63,21 @@ describe("ShoppingList.build", function()
     assert.equal("Estimated Prices", list.label)
   end)
 
+  it("an estimate once the scrape is over 15 minutes old", function()
+    w.scrapes[SILK] = { scannedAt = 0, listings = { { unitPrice = 100, quantity = 10 } } }
+    local list = build({ raw = { [SILK] = 2 }, remaining = {} }, 901)
+    assert.is_false(list.ah[1].actual); assert.is_true(list.ah[1].approx); assert.is_true(list.ahApprox)
+    assert.equal("Estimated Prices", list.label)
+  end)
+
+  it("approx marks AH rows not priced exactly", function()
+    w.scrapes[SILK] = { scannedAt = 100, listings = { { unitPrice = 100, quantity = 10 } } }
+    local exact = build({ raw = { [SILK] = 2 }, remaining = {} })
+    assert.is_false(exact.ah[1].approx); assert.is_false(exact.ahApprox)
+    local short = build({ raw = { [SILK] = 30 }, remaining = {} })
+    assert.is_true(short.ah[1].approx); assert.is_true(short.ahApprox)
+  end)
+
   it("marks short rows", function()
     w.scrapes[SILK] = { scannedAt = 100, listings = { { unitPrice = 100, quantity = 10 } } }
     local list = build({ raw = { [SILK] = 30 }, remaining = {} })

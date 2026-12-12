@@ -3,6 +3,11 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.4.1] - 2026-12-12
+- Fixed an error when opening the window at the Auction House (and from the minimap while it was open): commodities are now told apart from gear by whether they stack, and by how the Auction House answers a search.
+- Auction House buy prices show a `~` in front whenever they aren't exact prices from a scrape in the last 15 minutes (the Chain tab's Buy costs and Cheapest Build List, the Shopping List and its AH total). A scrape now counts as current for 15 minutes (it was an hour): for "Actual Prices", for beating the 3rd-party price source, and for Buy next.
+- Nothing is added to the Auction House window any more: the Shopping List opens itself at the Auction House when there is something to buy there, and **Scrape Auction House** is at the top of the Shopping List.
+
 ## [0.4.0] - 2026-12-12
 - Auction House: **Scrape Shopping List** (beside the Shopping List button on the Auction House, and at the top of the Shopping List there) searches every item of your plans — materials, crafted reagents and the products — one at a time, and the Shopping List shows "Actual Prices". Your own auctions are left out.
 - After a scrape, your plans are worked out again with the new prices: wherever buying is now cheaper than crafting (or the other way round), the Task List switches, and a chat line and a note on the Shopping List say what changed and what it saves. Work already done is kept. Plans with items already on another character, and other characters' plans, are left as they are (the note says so).

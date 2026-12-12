@@ -11,10 +11,13 @@ ns.PriceService = PriceService
 --          scrapes = { [itemID] = { scannedAt, listings = { { unitPrice, quantity }, ... } } },
 --          adapter = function(itemID) -> copper|nil  (3rd-party source, optional),
 --          now = function() -> seconds,
---          freshFor = seconds (3600): a scrape this recent beats the adapter }
+--          freshFor = seconds (PriceService.FRESH): a scrape this recent beats the adapter }
+-- A scrape counts as exact, current prices for 15 minutes (prices shown without "~").
+PriceService.FRESH = 900
+
 function PriceService.new(opts)
   local self = setmetatable({}, PriceService)
-  self.freshFor = opts.freshFor or 3600
+  self.freshFor = opts.freshFor or PriceService.FRESH
   self.vendor = opts.vendor or {}
   self.scrapes = opts.scrapes or {}
   self.adapter = opts.adapter
@@ -33,6 +36,20 @@ function PriceService:freshScrape(itemID)
   local rec = self.scrapes[itemID]
   return rec ~= nil and rec.listings ~= nil and rec.scannedAt ~= nil
     and self.now() - rec.scannedAt <= self.freshFor
+end
+
+-- Whether buying qty from the AH is priced from exact listings: a fresh scrape that
+-- lists at least qty.
+function PriceService:exactAH(itemID, qty)
+  if not self:freshScrape(itemID) then return false end
+  local _, filled = ns.Listings.costFor(self.scrapes[itemID].listings, qty)
+  return filled >= qty
+end
+
+-- Whether the price of buying qty is an AH price that isn't exact (shown with "~").
+function PriceService:approxBuy(itemID, qty)
+  local cost, where = self:buyCost(itemID, qty)
+  return cost ~= nil and where == "ah" and not self:exactAH(itemID, qty)
 end
 
 -- Returns copper|nil, source ("adapter"|"scrape"|nil), ageSeconds|nil.

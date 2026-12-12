@@ -24,7 +24,9 @@ local function itemRow(c, row, note, index, grey)
   c:Text(40, y + 2, 230, title, { font = GameFontHighlight })
   c:Text(270, y + 2, 50, (grey and Kit.GREY or "") .. qty .. (grey and "|r" or ""), { justify = "RIGHT" })
   if not grey then
-    c:Text(CONTENT_WIDTH - 100, y + 2, 96, Kit.Money(row.cost), { justify = "RIGHT", font = GameFontHighlight })
+    local cost = Kit.Money(row.cost)
+    if row.approx then cost = "~" .. cost end
+    c:Text(CONTENT_WIDTH - 100, y + 2, 96, cost, { justify = "RIGHT", font = GameFontHighlight })
   end
   -- At a merchant who sells it: buy what is missing in one click.
   if not grey and row.toBuy > 0 and App.merchantItems and App.merchantItems[row.itemID]
@@ -43,7 +45,8 @@ local function ahNote(row)
   if row.cost == nil then
     parts[#parts + 1] = Kit.ORANGE .. "no price — scrape at AH|r"
   else
-    parts[#parts + 1] = Kit.Money(row.unitPrice, Kit.GREY) .. Kit.GREY .. " each|r"
+    parts[#parts + 1] = (row.approx and (Kit.GREY .. "~|r") or "") .. Kit.Money(row.unitPrice, Kit.GREY)
+      .. Kit.GREY .. " each|r"
   end
   if row.have > 0 then parts[#parts + 1] = Kit.GREY .. "need " .. row.need .. ", have " .. row.have .. "|r" end
   if row.short then parts[#parts + 1] = Kit.ORANGE .. "short: not enough listed|r" end
@@ -67,7 +70,7 @@ local function auctionBar(c)
   if not (ah and ah.open) then return end
   c.y = c.y + 6
   local run = ah.run
-  local label = run and ("Scraping " .. run.done .. "/" .. #run.items .. "…") or "Scrape Shopping List"
+  local label = run and ("Scraping " .. run.done .. "/" .. #run.items .. "…") or "Scrape Auction House"
   local b = c:Button(8, c.y, 170, 22, label, function() App:ScrapeList() end)
   if run then b:Disable() end
 
@@ -171,36 +174,24 @@ function ShoppingWindow:render(c, win)
     for i, row in ipairs(list.done) do itemRow(c, row, Kit.GREY .. "have " .. row.have .. "|r", i, true) end
   end
 
-  local ah = Kit.Money(list.ahTotal)
+  local ah = (list.ahApprox and "~" or "") .. Kit.Money(list.ahTotal)
   if list.ahUnpriced > 0 then ah = ah .. Kit.ORANGE .. " + " .. list.ahUnpriced .. " unpriced|r" end
   win:SetFooter("Vendor subtotal: " .. Kit.Money(list.vendorSubtotal) .. "      AH total: " .. ah, nil)
 end
 
 Window.views[Window.TAB_SHOPPING] = ShoppingWindow
 
--- Our own button under a Blizzard window; it only opens the list.
-local function makeButton(parent)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+-- Our own button under the profession window; it only opens the list. (Nothing is
+-- added to the Auction House window: the list opens itself there.)
+local professionButton
+local function ensureButtons()
+  if professionButton or not ProfessionsFrame then return end
+  local b = CreateFrame("Button", nil, ProfessionsFrame, "UIPanelButtonTemplate")
   b:SetText("Shopping List")
   b:SetSize(120, 22)
-  b:SetPoint("TOPRIGHT", parent, "BOTTOMRIGHT", 0, -2)
+  b:SetPoint("TOPRIGHT", ProfessionsFrame, "BOTTOMRIGHT", 0, -2)
   b:SetScript("OnClick", function() App:ShowMain(Window.TAB_SHOPPING) end)
-  return b
-end
-
-local buttons = {}
-local function ensureButtons()
-  if not buttons.professions and ProfessionsFrame then buttons.professions = makeButton(ProfessionsFrame) end
-  if not buttons.auction and AuctionHouseFrame then
-    buttons.auction = makeButton(AuctionHouseFrame)
-    -- Our own second button, beside the first one (not on Blizzard's frame itself).
-    local scrape = CreateFrame("Button", nil, AuctionHouseFrame, "UIPanelButtonTemplate")
-    scrape:SetText("Scrape Shopping List")
-    scrape:SetSize(150, 22)
-    scrape:SetPoint("TOPRIGHT", buttons.auction, "TOPLEFT", -4, 0)
-    scrape:SetScript("OnClick", function() App:ScrapeList() end)
-    buttons.scrape = scrape
-  end
+  professionButton = b
 end
 
 App:OnEnableDo(function(app)
@@ -208,9 +199,8 @@ App:OnEnableDo(function(app)
   LibStub("AceEvent-3.0"):Embed(events)
   ensureButtons()
   app:SafeRegister(events, "ADDON_LOADED", function(_, name)
-    if name == "Blizzard_Professions" or name == "Blizzard_AuctionHouseUI" then ensureButtons() end
+    if name == "Blizzard_Professions" then ensureButtons() end
   end)
-  app:SafeRegister(events, "AUCTION_HOUSE_SHOW", ensureButtons)
   app:SafeRegister(events, "TRADE_SKILL_SHOW", ensureButtons)
   app.ShowShoppingList = function() app:ShowMain(Window.TAB_SHOPPING) end
 end)

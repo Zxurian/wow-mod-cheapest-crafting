@@ -48,7 +48,7 @@ stopping to ask only when the live price is meaningfully above what was scraped.
   `GetCommoditySearchResultInfo(id, i)` → `{ unitPrice, quantity, auctionID, ... }`.
   **Not yet probed** (Mainline names, confirmed in game via the checklist):
   `GetNumCommoditySearchResults`, `HasFullCommoditySearchResults`,
-  `RequestMoreCommoditySearchResults`, `GetItemCommodityStatus`,
+  `RequestMoreCommoditySearchResults`,
   `StartCommoditiesPurchase(itemID, qty)` → `COMMODITY_PRICE_UPDATED(unit, total)` /
   `COMMODITY_PRICE_UNAVAILABLE`, `ConfirmCommoditiesPurchase(itemID, qty)` →
   `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED`, `CancelCommoditiesPurchase`,
@@ -83,11 +83,12 @@ cheapest wins at every level including the product.
 ## 5. Decided behaviour
 
 ### 5.1 Scrape Shopping List
-- A **"Scrape Shopping List"** button: our own button beside the existing "Shopping List"
-  button under `AuctionHouseFrame`, and in the Shopping List tab's footer while the AH is
-  open. Disabled (greyed, tooltip) while a scrape runs.
+- A **"Scrape Auction House"** button at the top of the Shopping List tab while the AH is
+  open (0.4.1: nothing is added to the AH window; the list opens itself at the AH). Disabled (greyed, tooltip) while a scrape runs.
 - Items: every item in the current character's plans' trees (raw, intermediates,
-  products), skipping items known not to be commodities (`GetItemCommodityStatus` = Item).
+  products), skipping items that don't stack. In game (0.4.0) `GetItemCommodityStatus` turned
+  out to take an item location, not an item ID, so it isn't used: an item whose search answers
+  with `ITEM_SEARCH_RESULTS_UPDATED` is marked not a commodity instead.
 - One query in flight. Each `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` stores that item's
   listings and sends the next query (or waits for `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`
   when the throttle isn't ready). A query with no answer within a one-off timeout (5 s,
@@ -139,7 +140,7 @@ cheapest wins at every level including the product.
   client blocks the confirm (`ADDON_ACTION_BLOCKED` naming it), the addon remembers that
   (profile `confirmNeedsClick`) and from then on the button reads "Confirm 103 Fine Thread —
   2g 10s" for a second click.
-- An item with no scrape, or one older than 1 hour, is searched first (no click needed for a
+- An item with no scrape, or one older than 15 minutes (0.4.1), is searched first (no click needed for a
   search); the next click quotes it.
 - After an item is bought it is skipped for the rest of the AH visit (bag counts update a
   moment later; this stops a quick second click buying it twice). Anything still short

@@ -21,7 +21,7 @@ bags/bank, mail and crafts; prices through TSM, Auctionator, Auctioneer or its o
 and shows the Cheapest Crafting window (Chain, Task List and Shopping List tabs), Options,
 a minimap button and this changelog on update.
 
-Since 0.4 it also works the Auction House: **Scrape Shopping List** for real listing prices
+Since 0.4 it also works the Auction House: **Scrape Auction House** for real listing prices
 (the plans are then worked out again so the cheapest choice wins at every level, the
 finished item included), capture of your own AH searches, **Buy next** with the price guard,
 and the vendor **Buy all from this vendor** button with the same guard.
@@ -50,12 +50,13 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
   **Mail** sends a mail step's items; at a merchant, the Shopping List's **Buy** buttons buy
   what is missing. Adding more combines into the same list. A plan leaves the list once its
   final item is made.
-- At the Auction House: **Scrape Shopping List** (under the AH window, or at the top of the
-  Shopping List) searches everything your plans use; your plans switch between buying and
+- At the Auction House the Shopping List opens itself; **Scrape Auction House** at its top
+  searches everything your plans use; your plans switch between buying and
   crafting where the prices say so, and a note says what changed. **Buy next** buys the
   next item's missing count, one click per item; when the live price is more than the
   price guard (Options, default 5%) above the scraped price it asks: Buy anyway / Skip /
-  Rescrape.
+  Rescrape. Auction House prices that aren't exact prices from a scrape in the last 15
+  minutes show a `~` in front.
 - At a merchant: **Buy all from this vendor** buys the next item they sell per click, and
   asks first if their price went up by more than the price guard.
 - `/cc` — Task List · `/cc list` — Shopping List · `/cc chain` — Chain ·

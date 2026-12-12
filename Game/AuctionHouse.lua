@@ -1,4 +1,4 @@
--- The Auction House: "Scrape Shopping List" (one search at a time, each sent when the
+-- The Auction House: "Scrape Auction House" (one search at a time, each sent when the
 -- last one's results arrive or the search throttle is ready again), passive capture of
 -- the commodity searches you run yourself, and re-solving the plans after a scrape.
 -- Nothing runs on a schedule: only events, clicks and a one-off timeout per search.
@@ -19,9 +19,16 @@ App.ah = { open = false, run = nil, skip = {}, byHand = {}, quote = nil, prompt 
 
 local function has(name) return C_AuctionHouse ~= nil and C_AuctionHouse[name] ~= nil end
 
+-- Items a search answered as a single item, not a commodity (gear): bought by hand.
+App.notCommodity = {}
+
+-- Whether an item trades as a commodity. GetItemCommodityStatus takes an item in the
+-- bags, not an item ID, so: an item that doesn't stack is not one; an item a search
+-- answered with ITEM_SEARCH_RESULTS_UPDATED is not one; otherwise assume it is.
 local function isCommodity(itemID)
-  if not (has("GetItemCommodityStatus") and Enum and Enum.ItemCommodityStatus) then return true end
-  return C_AuctionHouse.GetItemCommodityStatus(itemID) ~= Enum.ItemCommodityStatus.Item
+  if App.notCommodity[itemID] then return false end
+  local stack = select(8, C_Item.GetItemInfo(itemID))
+  return stack == nil or stack > 1
 end
 
 local function readResults(itemID)
@@ -120,7 +127,7 @@ function App:Replan()
   return report
 end
 
--- "Scrape Shopping List": every item of this character's plans, then re-solve.
+-- "Scrape Auction House": every item of this character's plans, then re-solve.
 function App:ScrapeList()
   if self.ShowMain then self:ShowMain(ns.Window.TAB_SHOPPING) end
   local items = ns.Scrape.itemsFor(self.global, self.charKey, MAX_DEPTH)
@@ -164,7 +171,7 @@ end
 --   quote = { itemID, qty, baseline, total, foreign, token,
 --             state = "quoting"|"confirm"|"prompt"|"waitConfirm"|"buying" }
 --------------------------------------------------------------------------------
-local FRESH = 3600
+local FRESH = ns.PriceService.FRESH
 local ANSWER_TIMEOUT = 15
 
 local function cancelQuote()
@@ -383,6 +390,8 @@ App:OnEnableDo(function(app)
     app.ah.open = true
     app.ah.skip, app.ah.byHand = {}, {}
     app:Refresh()
+    -- Our buttons live in our window, not on the AH's: open it when there is AH shopping.
+    if #app:Compute().list.ah > 0 and app.ShowMain then app:ShowMain(ns.Window.TAB_SHOPPING) end
   end)
   app:SafeRegister(AuctionHouse, "AUCTION_HOUSE_CLOSED", function()
     app.ah.open = false
@@ -395,6 +404,16 @@ App:OnEnableDo(function(app)
     local q = app.ah.quote
     if q and q.state == "waitConfirm" then
       if expired() then dropExpired(q) else confirm(q) end
+    end
+  end)
+  -- A search answered as single items: not a commodity. Move on.
+  app:SafeRegister(AuctionHouse, "ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey)
+    local itemID = type(itemKey) == "table" and itemKey.itemID or nil
+    local run = app.ah.run
+    if itemID and run and run.current == itemID then
+      app.notCommodity[itemID] = true
+      run.current = nil
+      sendNext()
     end
   end)
   app:SafeRegister(AuctionHouse, "COMMODITY_SEARCH_RESULTS_UPDATED", onResults)
