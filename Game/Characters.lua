@@ -14,7 +14,7 @@ local function capture()
     local index = indices[i]
     if index then
       local name, _, skill = GetProfessionInfo(index)
-      if name then list[#list + 1] = { name = name, skill = skill } end
+      if name then list[#list + 1] = { name = ns.Capture.professionName(name), skill = skill } end
     end
   end
   ns.Capture.storeProfessions(App.global, App.charKey, list)

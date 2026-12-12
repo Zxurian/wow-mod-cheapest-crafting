@@ -26,7 +26,7 @@ describe("OptionsTable.build", function()
     assert.truthy(t.Tailoring.name:find("|cff888888", 1, true))
     assert.truthy(t.Tailoring.name:find("Alt-R, Main-R", 1, true))
     assert.equal("No characters yet", t.Cooking.desc); assert.equal("Cooking", t.Cooking.name)
-    assert.is_nil(t.Mining)
+    assert.is_nil(t.Herbalism); assert.equal("toggle", t.Mining.type)
     assert.is_true(t.Alchemy.order < t.Tailoring.order)
   end)
 

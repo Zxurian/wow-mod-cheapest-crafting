@@ -5,11 +5,20 @@ local _, ns = ...
 local Capture = {}
 ns.Capture = Capture
 
+-- Professions with recipes that make items. Mining is here for smelting (ore -> bars).
 Capture.CRAFTING = {
   Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true,
   Leatherworking = true, Tailoring = true, Cooking = true, ["First Aid"] = true,
-  Jewelcrafting = true, Inscription = true,
+  Jewelcrafting = true, Inscription = true, Mining = true,
 }
+
+-- Window names that belong to another profession.
+local PROFESSION_ALIASES = { Smelting = "Mining" }
+
+function Capture.professionName(name)
+  if name == nil then return nil end
+  return PROFESSION_ALIASES[name] or name
+end
 
 local REAGENT_TYPE_BASIC = 1
 

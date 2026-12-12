@@ -38,7 +38,7 @@ local function capture()
     return
   end
   local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-  local profession = base and base.professionName
+  local profession = ns.Capture.professionName(base and base.professionName)
   if not profession or profession == "" or capturedThisOpen[profession] then return end
   local ids = C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetAllRecipeIDs()
   if not ids or #ids == 0 then return end
