@@ -113,7 +113,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - **"Scrape Shopping List"** button: queries each AH item on the list; stores every listing (unit price, quantity) with a timestamp.
 - **"Buy next"** button: each click buys the next chunk from the cheapest live listings. **Price guard:** if live price exceeds the scraped price by more than X% (default 20%, configurable), stop and prompt: *Buy anyway / Skip / Rescrape*.
 - Purchases automatically advance Task List buy steps and move items to Done.
-- **Vendor:** at a merchant, a "Buy all from this vendor" button buys list items sold there, one click per item, same guard.
+- **Vendor:** at a merchant, a "Buy all from this vendor" button buys list items sold there, one click per item, same guard. *(Already in since 0.3.1: per-item "Buy N" buttons on the Shopping List at a merchant, without the guard — see §5.3.)*
 
 ### 5.6 Task List (tab)
 - A tab of the Cheapest Crafting window; opens on its own via slash command (`/cc`), independent of any profession window. *(Claude's call: also opens itself at the mailbox when the current character has mail steps.)*

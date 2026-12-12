@@ -21,10 +21,10 @@ bags/bank, mail and crafts; prices through TSM, Auctionator, Auctioneer or its o
 and shows the Cheapest Crafting window (Chain, Task List and Shopping List tabs), Options,
 a minimap button and this changelog on update.
 
-Still to come (next release): the Auction House **Scrape Shopping List** button, passive
-capture of your own AH searches, **Buy next** with the price guard, and the vendor
-**Buy all from this vendor** button. Until then Auction House prices come from the
-selected 3rd-party price source.
+Still to come (Plan 3): the Auction House **Scrape Shopping List** button, passive capture
+of your own AH searches, **Buy next** with the price guard, and the vendor **Buy all from
+this vendor** button with the same guard (per-item vendor Buy buttons are already in).
+Until then Auction House prices come from the selected 3rd-party price source.
 
 ## Install
 

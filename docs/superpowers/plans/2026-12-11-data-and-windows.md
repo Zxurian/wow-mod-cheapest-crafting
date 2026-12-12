@@ -8,6 +8,44 @@
 
 **Tech Stack:** Lua 5.1, busted (Plan 1 toolchain), Ace3 (AceAddon, AceDB, AceEvent, AceConsole, AceGUI, AceConfig) embedded via `embeds.xml`, WoW: Forever Mainline API (interface `16001`).
 
+## Status: done (2026-12-12, released as 0.3.2)
+
+All tasks below were implemented (0.2.0) and reviewed. In-game testing then changed a good
+deal; the spec (§5) and `CHANGELOG.md` describe the current behaviour, which supersedes
+this plan where they differ:
+
+- **Windows:** AceGUI windows were replaced by native game-style frames (`UI/Kit.lua`), then
+  merged into one **Cheapest Crafting** window with Chain / Task List / Shopping List tabs
+  (`UI/Window.lua`), placed clear of the profession window's side tabs and draggable.
+  Minimap: left-click window, right-click Options. Money letters in coin colours.
+- **Chain tab:** no Use column (click the Buy/Craft cost to choose), Cheapest Build List
+  table, "not needed" / "(have N)" on every line, "Add to Task List".
+- **Plans and tasks:** a plan's tasks are frozen when added (`Session.freeze`) and merged for
+  display (`Tasks.merge`); steps record prerequisites (`after`) and are dimmed until ready;
+  buy steps count bags only and show what is missing; a plan is removed (and its
+  observations consumed) when its final craft is done; "Making" totals per recipe; the
+  Shopping List is built from the buy steps. Saved plans were re-keyed by plan id
+  (`Plans.migrate`).
+- **Characters:** WoW: Forever keys characters by regionally unique "First Last" name
+  (`DB.playerKey`), not `"Name-Realm"` (the constraint below is superseded); old keys are
+  repaired at login.
+- **Capture:** Mining (smelting) is a crafting profession; bags and bank are stored apart.
+- **Pulled forward from Plan 3:** at a mailbox, a **Mail** button sends a mail step's items;
+  at a merchant, the Shopping List opens with per-item **Buy N** buttons (no price guard).
+- **Testing:** `spec/wowmock.lua` is a strict fake client that loads the real `Main.lua`,
+  `Game/` and `UI/`; `spec/ingame_spec.lua` drives it. `spec/schedule_spec.lua` keeps the
+  addon free of periodic work.
+
+**Not yet confirmed in game:** the Mail button (stack split, attach, send to a "First Last"
+name), `BuyMerchantItem` quantity for items sold in lots (items vs lots), the window's
+offset beside the profession side tabs.
+
+**Known follow-ups (deferred minors):** profession capture can race when the data source
+switches mid-capture; a very quick merchant visit can be missed by the 0.5 s capture fold;
+recipes learned while the profession window stays open are marked known only when it
+reopens; BoP flags depend on the item cache; owned craft reagents in the bank get no "take
+from the bank" step (only buy steps do).
+
 **Spec:** `docs/superpowers/specs/2026-12-11-cheapest-crafting-design.md` (updated with Phase 0 results in §3, §5.3, §5.4, §5.7, §6). Plan 1 (`docs/superpowers/plans/2026-12-11-core-and-probe.md`) defines the existing `Core` modules; read its Interfaces blocks for `PriceService`, `RecipeDB`, `ChainSolver`, `Profit`, `Plans`, `Planner`, `ShoppingList`, `Tasks`, `Versioning`.
 
 ## Global Constraints
