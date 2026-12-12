@@ -43,7 +43,7 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
 ## Usage
 
 - Open a profession: the **Cheapest Crafting** window opens beside it on the Chain tab for
-  the selected recipe. Click a Buy or Craft cost to choose it; **Add Work Order** adds
+  the selected recipe (picking another recipe brings it back to the Chain tab). Click a Buy or Craft cost to choose it; **Add Work Order** adds
   the chain as a work order, whose tasks are fixed from then on (only their progress changes).
   Drag the window anywhere; Options has "Reset window position".
 - Task List: each line states its total ("Obtain 9 Wool Cloth", "Craft 3 …") with columns

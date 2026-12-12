@@ -300,6 +300,11 @@ App:OnEnableDo(function(app)
   events:RegisterMessage("CC_RECIPE_SELECTED", function()
     local S = CraftChain.state
     S.choices, S.crafterChoices, S.expanded = {}, {}, {}
-    if Window.tab == Window.TAB_CHAIN then Window:render() end
+    -- Another recipe picked: an open window goes back to the Chain tab to show it.
+    if Window.frame and Window.frame:IsShown() and Window.tab ~= Window.TAB_CHAIN then
+      Window.tab = Window.TAB_CHAIN
+      PanelTemplates_SetTab(Window.frame, Window.tab)
+    end
+    if Window.tab == Window.TAB_CHAIN then Window:redraw() end   -- next frame: may come from a click
   end)
 end)

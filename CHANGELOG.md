@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.5.1] - 2026-12-12
+- Picking another recipe in the profession window switches the Cheapest Crafting window back to the Chain tab.
+
 ## [0.5.0] - 2026-12-12
 - Task List: every line states its task's total: **Obtain N item** (was "Buy …" / "Take … from the bank", which counted down) or **Craft N item**; Mail and Waiting lines are unchanged.
 - Task List: new columns **Alts**, **In Bank**, **On Hand**, **Required**. Alts adds up your other characters' bags and banks; hover it for each one.

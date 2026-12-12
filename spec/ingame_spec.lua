@@ -741,6 +741,15 @@ describe("in game (fake client)", function()
       assert.is_true(has(frameText(w), "No tasks"))
     end)
 
+    it("picking another recipe in the profession window switches back to the Chain tab", function()
+      local w = chainWorld()
+      tab(w, 2)
+      assert.equal(2, w.ns.Window.tab)
+      w:selectRecipe(2964); w:runTimers()
+      assert.equal(1, w.ns.Window.tab)
+      assert.is_true(frame(w):IsShown())
+    end)
+
     it("View Chain shows that work order on the Chain tab: recipe, quantity and choices", function()
       local w = chainWorld()
       local box = w.env.CheapestCraftingQuantity

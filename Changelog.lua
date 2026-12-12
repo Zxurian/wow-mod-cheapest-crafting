@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.5.1",
+    date = "2026-12-12",
+    lines = {
+      "Picking another recipe in the profession window switches the Cheapest Crafting window back to the Chain tab.",
+    },
+  },
+  {
     version = "0.5.0",
     date = "2026-12-12",
     lines = {
