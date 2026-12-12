@@ -32,7 +32,7 @@ function Session.freeze(global, plan, a)
   local pool = {}
   for id, n in pairs(a.inventory or {}) do pool[id] = n end
   for _, other in pairs(global.store.plans) do
-    if other ~= plan then
+    if other.id ~= plan.id then
       for id, n in pairs(other.reserved or {}) do
         if pool[id] then pool[id] = math.max(0, pool[id] - n) end
       end
@@ -190,4 +190,103 @@ function Session.addPlan(global, recipeID, quantity, choices, crafterChoices, ow
     for _, s in ipairs(plan.steps) do global.overrides[s.id] = nil end
   end
   return plan
+end
+
+-- What each item's steps do: { [itemID] = "buy"|"craft" } (items fully owned have none).
+local function decisions(steps)
+  local out = {}
+  for _, st in ipairs(steps or {}) do
+    if st.kind == "craft" then out[st.itemID] = "craft" elseif st.kind == "buy" then out[st.itemID] = "buy" end
+  end
+  return out
+end
+
+-- Whether some of the plan's work has already happened away from its owner (items
+-- mailed, or made by another character): those items can't be seen from here.
+local function workElsewhere(plan, obs)
+  for _, st in ipairs(plan.steps or {}) do
+    local away = st.kind == "mail" or st.kind == "await" or st.char ~= plan.owner
+    if away and ns.Tasks.progress(st, obs) > 0 then return true end
+  end
+  return false
+end
+
+-- Market cost of a plan's chain, with choices = old decisions (by item) or none.
+local function chainCost(global, plan, ps, old)
+  local ctx = Session.context(global, plan.owner)
+  local function solve(choices)
+    return ns.ChainSolver.solve{ recipeID = plan.recipeID, quantity = plan.quantity, db = global, ctx = ctx,
+                                 prices = ps, choices = choices, crafterChoices = plan.crafterChoices }
+  end
+  local free = solve({}).market
+  if old == nil then return free.cost end
+  local choices = {}
+  local function walk(node)
+    if old[node.itemID] then choices[node.path] = old[node.itemID] end
+    for _, c in ipairs(node.children or {}) do walk(c) end
+  end
+  walk(free)
+  return solve(choices).market.cost
+end
+
+-- After a scrape: solve this character's plans again with the new prices, cheapest
+-- winning at every level (earlier per-line choices no longer hold). Only what is left
+-- to make is solved; products already crafted are taken off the quantity and the old
+-- steps' observations are used up, with bags and bank (a.inventory) counted as owned.
+-- A plan is changed only when an item switches between buying and crafting.
+-- a: as for freeze. Returns { changed = { { plan, switched = { { itemID, to } }, saves } },
+--   elsewhere = { plan, ... } (work already on other characters: left alone),
+--   others = { ownerKey, ... } (plans of other characters: left alone) }.
+function Session.replan(global, a)
+  local report = { changed = {}, elsewhere = {}, others = {} }
+  local obs = ns.Obs.forTasks(global)
+  local seen = {}
+  local ps = Session.prices(global, a.faction, a.adapter, a.now)
+  for _, plan in ipairs(ns.Plans.ordered(global.store)) do
+    if plan.owner ~= a.charKey then
+      if plan.owner and not seen[plan.owner] then
+        seen[plan.owner] = true
+        report.others[#report.others + 1] = plan.owner
+      end
+    elseif plan.steps then
+      if workElsewhere(plan, obs) then
+        report.elsewhere[#report.elsewhere + 1] = plan
+      else
+        local recipe = global.recipes[plan.recipeID]
+        local made = 0
+        if not plan.rootBuy then
+          local byChar = global.obs.crafted[plan.owner]
+          made = math.min(plan.quantity, ((byChar and byChar[plan.recipeID]) or 0) * (recipe.output.min or 1))
+        end
+        local scratch = { id = plan.id, recipeID = plan.recipeID, quantity = plan.quantity - made, choices = {},
+                          crafterChoices = plan.crafterChoices, owner = plan.owner, order = plan.order }
+        if scratch.quantity > 0 then
+          Session.freeze(global, scratch, a)
+          local old, new = decisions(plan.steps), decisions(scratch.steps)
+          local switched = {}
+          for itemID, to in pairs(new) do
+            if old[itemID] and old[itemID] ~= to then switched[#switched + 1] = { itemID = itemID, to = to } end
+          end
+          table.sort(switched, function(x, y) return x.itemID < y.itemID end)
+          if #switched > 0 then
+            local before, after = chainCost(global, scratch, ps, old), chainCost(global, scratch, ps, nil)
+            local oldQty = {}
+            for _, st in ipairs(plan.steps) do oldQty[st.id] = st.quantity end
+            ns.Obs.consume(global.obs, plan.steps)
+            for _, st in ipairs(scratch.steps) do
+              if oldQty[st.id] ~= st.quantity then global.overrides[st.id] = nil end
+            end
+            for _, k in ipairs({ "steps", "reserved", "rootStep", "rootCrafts", "rootBuy" }) do plan[k] = scratch[k] end
+            plan.quantity, plan.choices = scratch.quantity, {}
+            dropStaleOverrides(global)
+            local saves
+            if before ~= nil and after ~= nil then saves = before - after end
+            report.changed[#report.changed + 1] = { plan = plan, switched = switched, saves = saves }
+          end
+        end
+      end
+    end
+  end
+  table.sort(report.others)
+  return report
 end

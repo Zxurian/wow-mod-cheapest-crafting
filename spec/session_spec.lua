@@ -180,3 +180,127 @@ describe("Session", function()
   end)
 end)
 
+
+describe("Session.replan", function()
+  local ns, g
+  local function now() return 100 end
+  local function scrape(unit) return { scannedAt = 0, listings = { { unitPrice = unit, quantity = 1000 } } } end
+
+  before_each(function()
+    ns = H.load(unpack(MODULES))
+    local w = F.world()
+    g = ns.DB.ensure({ recipes = w.db.recipes, known = w.db.known, chars = w.db.chars, items = w.db.items,
+                       includedProfessions = w.ctx.includedProfessions, scrapes = w.scrapes })
+    for id, rec in pairs(w.vendor) do ns.VendorDB.record(g.vendors, id, rec) end
+  end)
+
+  local function args(t)
+    local a = { global = g, charKey = "Main-R", faction = "Alliance", inventory = {}, now = now }
+    for k, v in pairs(t or {}) do a[k] = v end
+    return a
+  end
+  local function ids(plan)
+    local out = {}
+    for _, s in ipairs(plan.steps) do out[s.id] = s end
+    return out
+  end
+
+  it("switches a craft line to buy when that is now cheaper", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    assert.is_table(ids(plan)["craft:Main-R:2963"])
+    g.scrapes[2996] = scrape(15)
+    local r = ns.Session.replan(g, args())
+    assert.equal(1, #r.changed); assert.equal(plan, r.changed[1].plan)
+    assert.same({ { itemID = 2996, to = "buy" } }, r.changed[1].switched)
+    assert.equal(4 * 2 * (20 - 15), r.changed[1].saves)
+    local s = ids(plan)
+    assert.equal(8, s["buy:Main-R:2996"].quantity)
+    assert.is_nil(s["craft:Main-R:2963"]); assert.is_nil(s["buy:Main-R:2589"])
+  end)
+
+  it("switches the product to buy", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    g.scrapes[4307] = scrape(40)
+    local r = ns.Session.replan(g, args())
+    assert.same({ { itemID = 4307, to = "buy" } }, r.changed[1].switched)
+    assert.is_true(plan.rootBuy); assert.equal(1, #plan.steps)
+  end)
+
+  it("leaves a plan alone when nothing switches", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    local steps = plan.steps
+    g.scrapes[2589] = scrape(11)
+    local r = ns.Session.replan(g, args())
+    assert.same({}, r.changed); assert.equal(steps, plan.steps)
+  end)
+
+  it("ignores earlier per-line choices: cheapest wins", function()
+    local plan = ns.Session.addPlan(g, 3840, 1, { ["4307/2996"] = "buy" }, {}, "Main-R", 0, args())
+    assert.is_table(ids(plan)["buy:Main-R:2996"])
+    local r = ns.Session.replan(g, args())
+    assert.same({ { itemID = 2996, to = "craft" } }, r.changed[1].switched)
+    assert.same({}, plan.choices)
+  end)
+
+  it("keeps crafted products out of the remaining quantity", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    ns.Obs.addCrafted(g.obs, "Main-R", 3840, 1)
+    g.scrapes[2996] = scrape(15)
+    ns.Session.replan(g, args())
+    assert.equal(3, plan.quantity); assert.equal(3, plan.rootCrafts)
+    assert.equal(3, ids(plan)["craft:Main-R:3840"].crafts)
+    assert.equal(6, ids(plan)["buy:Main-R:2996"].quantity)
+    assert.is_nil(g.obs.crafted["Main-R"][3840])
+  end)
+
+  it("does not count old crafts toward new steps", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    ns.Obs.addCrafted(g.obs, "Main-R", 2963, 2)          -- 2 bolts made, in the bags
+    g.chars["Main-R"].counts = { [2996] = 2 }
+    g.scrapes[2996] = scrape(15)
+    ns.Session.replan(g, args{ inventory = { [2996] = 2 } })
+    assert.is_nil(g.obs.crafted["Main-R"][2963])
+    local step = ids(plan)["buy:Main-R:2996"]
+    assert.equal(2, (ns.Tasks.progress(step, ns.Obs.forTasks(g))))
+    assert.equal(6, ns.Tasks.toBuy(step, ns.Obs.forTasks(g)))
+  end)
+
+  it("skips plans with work on other characters", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    table.insert(plan.steps, { id = "mail:Main-R>Alt-R:2996", kind = "mail", char = "Main-R", from = "Main-R",
+                               to = "Alt-R", itemID = 2996, quantity = 2, depth = 1, phase = 1, plans = {}, after = {} })
+    ns.Obs.addSent(g.obs, "Main-R", "Alt-R", 2996, 1)
+    local steps = plan.steps
+    g.scrapes[2996] = scrape(15)
+    local r = ns.Session.replan(g, args())
+    assert.same({}, r.changed); assert.equal(plan, r.elsewhere[1]); assert.equal(steps, plan.steps)
+  end)
+
+  it("names other characters' plans and leaves them alone", function()
+    local plan = ns.Session.addPlan(g, 3840, 4, {}, {}, "Alt-R", 0, args{ charKey = "Alt-R" })
+    local steps = plan.steps
+    g.scrapes[2996] = scrape(15)
+    local r = ns.Session.replan(g, args())
+    assert.same({}, r.changed); assert.same({ "Alt-R" }, r.others); assert.equal(steps, plan.steps)
+  end)
+
+  it("keeps manual ticks on unchanged steps only", function()
+    ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    g.overrides["buy:Main-R:2320"] = true
+    g.overrides["buy:Main-R:2589"] = true
+    g.overrides["craft:Main-R:3840"] = true
+    ns.Obs.addCrafted(g.obs, "Main-R", 3840, 1)            -- gloves step now needs 3, not 4
+    g.scrapes[2996] = scrape(15)
+    ns.Session.replan(g, args())
+    assert.is_nil(g.overrides["buy:Main-R:2589"]); assert.is_nil(g.overrides["craft:Main-R:3840"])
+    assert.is_nil(g.overrides["buy:Main-R:2320"])           -- 3 thread now, not 4
+  end)
+
+  it("keeps a manual tick whose step is unchanged", function()
+    ns.Session.addPlan(g, 3840, 4, {}, {}, "Main-R", 0, args())
+    g.overrides["buy:Main-R:2320"] = true
+    g.scrapes[2996] = scrape(15)
+    ns.Session.replan(g, args())
+    assert.is_true(g.overrides["buy:Main-R:2320"])
+  end)
+end)
