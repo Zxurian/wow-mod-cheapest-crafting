@@ -10,9 +10,11 @@ ns.PriceService = PriceService
 --            { price, lot, vendor, zone, faction, stock, seenAt }),
 --          scrapes = { [itemID] = { scannedAt, listings = { { unitPrice, quantity }, ... } } },
 --          adapter = function(itemID) -> copper|nil  (3rd-party source, optional),
---          now = function() -> seconds }
+--          now = function() -> seconds,
+--          freshFor = seconds (3600): a scrape this recent beats the adapter }
 function PriceService.new(opts)
   local self = setmetatable({}, PriceService)
+  self.freshFor = opts.freshFor or 3600
   self.vendor = opts.vendor or {}
   self.scrapes = opts.scrapes or {}
   self.adapter = opts.adapter
@@ -24,9 +26,17 @@ function PriceService:scrape(itemID)
   return self.scrapes[itemID]
 end
 
+-- Whether itemID was scraped recently enough to beat a 3rd-party estimate: real
+-- listings seen at the AH just now are better than any market average.
+function PriceService:freshScrape(itemID)
+  local rec = self.scrapes[itemID]
+  return rec ~= nil and rec.listings ~= nil and #rec.listings > 0 and rec.scannedAt ~= nil
+    and self.now() - rec.scannedAt <= self.freshFor
+end
+
 -- Returns copper|nil, source ("adapter"|"scrape"|nil), ageSeconds|nil.
 function PriceService:ahUnit(itemID)
-  if self.adapter then
+  if self.adapter and not self:freshScrape(itemID) then
     local v = self.adapter(itemID)
     if v ~= nil then return v, "adapter", nil end
   end
@@ -70,12 +80,12 @@ function PriceService:buyUnit(itemID)
   return nil, nil
 end
 
--- Cost of buying qty from the AH. The adapter (a 3rd-party market value) prices
--- per unit; otherwise the scraped listings are walked cheapest-first, so a single
+-- Cost of buying qty from the AH. Unless the item was scraped recently, the adapter
+-- (a 3rd-party market value) prices per unit; otherwise the scraped listings are walked cheapest-first, so a single
 -- cheap listing can't make a bulk buy look cheap. Units beyond the listed supply
 -- are priced at the highest listed price. Returns copper|nil.
 function PriceService:ahCost(itemID, qty)
-  if self.adapter then
+  if self.adapter and not self:freshScrape(itemID) then
     local v = self.adapter(itemID)
     if v ~= nil then return v * qty end
   end

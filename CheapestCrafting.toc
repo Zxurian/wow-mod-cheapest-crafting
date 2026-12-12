@@ -33,6 +33,7 @@ Main.lua
 Game\Characters.lua
 Game\Professions.lua
 Game\Merchant.lua
+Game\AuctionHouse.lua
 Game\Inventory.lua
 Game\Mail.lua
 Game\Crafting.lua

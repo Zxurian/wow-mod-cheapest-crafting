@@ -36,7 +36,7 @@ describe("Session", function()
 
   it("prices uses the adapter", function()
     local ps = ns.Session.prices(g, "Alliance", function() return 7 end, now)
-    assert.same({ 7, "adapter" }, { ps:ahUnit(2589) })
+    assert.same({ 7, "adapter" }, { ps:ahUnit(2320) })
   end)
 
   it("compute builds the list, steps and pending counts", function()

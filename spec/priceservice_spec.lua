@@ -11,11 +11,19 @@ describe("PriceService", function()
   end
 
   describe("ahUnit", function()
-    it("returns the adapter price when the adapter has one", function()
+    it("returns the adapter price when the adapter has one and the scrape is old", function()
       local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {{unitPrice=10,quantity=1}} } },
-                    adapter = function(id) return 77 end }
+                    adapter = function(id) return 77 end, now = function() return 3601 end }
       local price, source = p:ahUnit(1)
       assert.equal(77, price); assert.equal("adapter", source)
+    end)
+
+    it("a fresh scrape beats the adapter", function()
+      local p = ps{ vendor = {}, scrapes = { [1] = { scannedAt = 0, listings = {{unitPrice=10,quantity=3},
+                                                                                {unitPrice=20,quantity=5}} } },
+                    adapter = function(id) return 77 end, now = function() return 3600 end }
+      assert.same({10, "scrape", 3600}, {p:ahUnit(1)})
+      assert.equal(70, p:ahCost(1, 5))
     end)
 
     it("falls back to the lowest scraped listing with its age", function()

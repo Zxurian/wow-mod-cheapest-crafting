@@ -59,13 +59,31 @@ local function vendorNote(row)
   return table.concat(parts, "   ")
 end
 
+-- At the Auction House: Scrape (and, Task 6, Buy next) on a row at the top, then
+-- what the last scrape changed.
+local function auctionBar(c)
+  local ah = App.ah
+  if not (ah and ah.open) then return end
+  c.y = c.y + 6
+  local run = ah.run
+  local label = run and ("Scraping " .. run.done .. "/" .. #run.items .. "…") or "Scrape Shopping List"
+  local b = c:Button(8, c.y, 170, 22, label, function() App:ScrapeList() end)
+  if run then b:Disable() end
+  c.y = c.y + 28
+  for _, line in ipairs(ah.note or {}) do
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.ORANGE .. line .. "|r", { wrap = true })
+    c.y = c.y + 16
+  end
+end
+
 function ShoppingWindow:render(c, win)
   local list = App:Compute().list
   local empty = #list.ah + #list.vendor + #list.done == 0
   win:SetHeader(nil, "Shopping List" .. (empty and "" or (Kit.GREY .. "  (" .. list.label .. ")|r")))
+  auctionBar(c)
 
   if empty then
-    c.y = 8
+    c.y = c.y + 8
     c:Text(8, c.y, CONTENT_WIDTH - 16, "Nothing to buy. Add a recipe to the Task List from the Chain tab.",
            { font = GameFontHighlight })
     c.y = c.y + 20
@@ -105,7 +123,16 @@ end
 local buttons = {}
 local function ensureButtons()
   if not buttons.professions and ProfessionsFrame then buttons.professions = makeButton(ProfessionsFrame) end
-  if not buttons.auction and AuctionHouseFrame then buttons.auction = makeButton(AuctionHouseFrame) end
+  if not buttons.auction and AuctionHouseFrame then
+    buttons.auction = makeButton(AuctionHouseFrame)
+    -- Our own second button, beside the first one (not on Blizzard's frame itself).
+    local scrape = CreateFrame("Button", nil, AuctionHouseFrame, "UIPanelButtonTemplate")
+    scrape:SetText("Scrape Shopping List")
+    scrape:SetSize(150, 22)
+    scrape:SetPoint("TOPRIGHT", buttons.auction, "TOPLEFT", -4, 0)
+    scrape:SetScript("OnClick", function() App:ScrapeList() end)
+    buttons.scrape = scrape
+  end
 end
 
 App:OnEnableDo(function(app)

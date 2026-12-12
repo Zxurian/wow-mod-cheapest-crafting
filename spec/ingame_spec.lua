@@ -298,6 +298,101 @@ describe("in game (fake client)", function()
     end)
   end)
 
+  describe("at the Auction House", function()
+    local function listing(price, qty) return { { unitPrice = price, quantity = qty or 100 } } end
+    local function ahWorld(listings)
+      local w = chainWorld()
+      addToTasks(w)
+      w.ah.listings = listings or { [WOOL] = listing(50), [THREAD] = listing(100), [BOLT] = listing(400, 50),
+                                    [SHOULDERS] = listing(3000, 5) }
+      w:openAH()
+      return w
+    end
+    local function scrape(w)
+      Mock.findButton(w.env.AuctionHouseFrame, "Scrape Shopping List"):Click(); w:runTimers()
+    end
+    local function chatHas(w, needle)
+      for _, line in ipairs(w.chat) do if has(line, needle) then return true end end
+      return false
+    end
+
+    it("scrapes every item of the plans and shows Actual Prices", function()
+      local w = ahWorld()
+      scrape(w)
+      assert.same({ THREAD, WOOL, BOLT, SHOULDERS }, w.ah.queries)
+      local sc = w.ns.App.global.scrapes[WOOL]
+      assert.equal(w.now, sc.scannedAt); assert.same({ { unitPrice = 50, quantity = 100 } }, sc.listings)
+      assert.is_true(frame(w):IsShown()); assert.equal(3, w.ns.Window.tab)
+      assert.is_true(has(frameText(w), "Actual Prices"), frameText(w))
+      assert.same({}, w.blocked)
+    end)
+
+    it("switches to buying bolts when the scrape says so and tells you", function()
+      local w = ahWorld()
+      w.ah.listings[BOLT] = listing(100)
+      scrape(w)
+      assert.is_true(chatHas(w, "Prices changed: Bolt of Woolen Cloth is now cheaper to buy (saves 1s 50c). Task List updated."))
+      assert.is_true(has(frameText(w), "Bolt of Woolen Cloth is now cheaper to buy"))   -- note on the list
+      tab(w, 2)
+      local t = frameText(w)
+      assert.is_true(has(t, "Buy 3 Bolt of Woolen Cloth"), t); assert.is_false(has(t, "Craft 3 Bolt"), t)
+    end)
+
+    it("says nothing changed when the plan stays as it is", function()
+      local w = ahWorld()
+      scrape(w)
+      assert.is_true(chatHas(w, "Scraped 4 items"))
+      assert.is_false(chatHas(w, "Prices changed"))
+    end)
+
+    it("waits for the throttle", function()
+      local w = ahWorld()
+      w.ah.throttled = true
+      scrape(w)
+      assert.same({}, w.ah.queries)
+      assert.is_true(has(frameText(w), "Scraping 0/4"), frameText(w))
+      w.ah.throttled = false
+      w:fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY"); w:runTimers()
+      assert.equal(4, #w.ah.queries)
+    end)
+
+    it("moves on when a search never answers", function()
+      local w = ahWorld()
+      w.ah.silent[BOLT] = true
+      scrape(w)
+      assert.same({ THREAD, WOOL, BOLT }, w.ah.queries)
+      w:runTimers(6)
+      assert.same({ THREAD, WOOL, BOLT, SHOULDERS }, w.ah.queries)
+      assert.is_nil(w.ns.App.global.scrapes[BOLT]); assert.is_table(w.ns.App.global.scrapes[SHOULDERS])
+    end)
+
+    it("stops when the AH closes", function()
+      local w = ahWorld()
+      w.ah.throttled = true
+      scrape(w)
+      w:closeAH()
+      w.ah.throttled = false
+      w:openAH()
+      w:fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY"); w:runTimers()
+      assert.same({}, w.ah.queries)
+    end)
+
+    it("records your own searches of recipe items, not others", function()
+      local w = ahWorld()
+      w.ah.listings[99999] = listing(5)
+      w:fire("COMMODITY_SEARCH_RESULTS_UPDATED", WOOL)
+      w:fire("COMMODITY_SEARCH_RESULTS_UPDATED", 99999)
+      assert.is_table(w.ns.App.global.scrapes[WOOL]); assert.is_nil(w.ns.App.global.scrapes[99999])
+    end)
+
+    it("skips items that are not commodities", function()
+      local w = ahWorld()
+      w.ah.notCommodity[THREAD] = true
+      scrape(w)
+      assert.same({ WOOL, BOLT, SHOULDERS }, w.ah.queries)
+    end)
+  end)
+
   describe("Task List tab", function()
     it("lists steps and plans, and removing the plan empties it", function()
       local w = chainWorld()

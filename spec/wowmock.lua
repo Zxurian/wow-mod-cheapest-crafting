@@ -182,9 +182,14 @@ function Obj:__run(name, ...)
   if fn then fn(self, ...) end
   for _, h in ipairs(self.__hooks[name] or {}) do h(self, ...) end
 end
+-- A click is a hardware event while its handlers run (restricted calls need one).
 function Obj:Click(button)
   if self.__kind == "CheckButton" then self.__checked = not self.__checked end
+  local w = self.__world
+  local was = w.hardware
+  w.hardware = true
   self:__run("OnClick", button or "LeftButton", false)
+  w.hardware = was
 end
 
 -- Template children the addon relies on (as in the Mainline client).
@@ -503,6 +508,100 @@ function M.new(data)
   end
   env.GetInboxItemLink = function() return nil end
 
+  -- Auction House (Mainline C_AuctionHouse). Searches answer on the next timer run;
+  -- w.ah.silent[id] never answers, w.ah.notCommodity[id] is not a commodity.
+  w.ah = { listings = data.ahListings or {}, notCommodity = {}, silent = {}, throttled = false, markup = 100,
+           confirmNeedsHardware = false, queries = {}, starts = {}, confirms = {}, cancels = 0 }
+  w.money = 10000000
+  w.blocked = {}
+  w.hardware = false
+  local function later(fn) table.insert(w.timers, { at = w.now, fn = fn }) end
+  local function sortedListings(id)
+    local out = {}
+    for i, l in ipairs(w.ah.listings[id] or {}) do out[i] = l end
+    table.sort(out, function(a, b) return a.unitPrice < b.unitPrice end)
+    return out
+  end
+  local function listed(id)
+    local n = 0
+    for _, l in ipairs(w.ah.listings[id] or {}) do n = n + l.quantity end
+    return n
+  end
+  local function costOf(id, qty)
+    local total = 0
+    for _, l in ipairs(sortedListings(id)) do
+      if qty <= 0 then break end
+      local take = math.min(qty, l.quantity)
+      total, qty = total + take * l.unitPrice, qty - take
+    end
+    return total
+  end
+  -- A hardware-restricted call outside a click is blocked, as in game.
+  local function restricted(name, fn, always)
+    return function(...)
+      if (always or w.ah.confirmNeedsHardware) and not w.hardware then
+        table.insert(w.blocked, name)
+        w:fire("ADDON_ACTION_BLOCKED", "CheapestCrafting", name .. "()")
+        return
+      end
+      return fn(...)
+    end
+  end
+  env.Enum = { ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 } }
+  env.GetMoney = function() return w.money end
+  env.C_AuctionHouse = {
+    MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
+    SendSearchQuery = function(key, sorts, separateOwnerItems)
+      assert(type(key) == "table" and type(sorts) == "table" and separateOwnerItems == true, "wowmock: bad search")
+      local id = key.itemID
+      table.insert(w.ah.queries, id)
+      if w.ah.silent[id] then return end
+      later(function()
+        if w.ah.notCommodity[id] then w:fire("ITEM_SEARCH_RESULTS_UPDATED", key) return end
+        w:fire("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+      end)
+    end,
+    GetItemCommodityStatus = function(id) return w.ah.notCommodity[id] and 1 or 2 end,
+    GetNumCommoditySearchResults = function(id) return #(w.ah.listings[id] or {}) end,
+    GetCommoditySearchResultInfo = function(id, i)
+      local l = sortedListings(id)[i]
+      return l and { itemID = id, unitPrice = l.unitPrice, quantity = l.quantity, auctionID = i }
+    end,
+    HasFullCommoditySearchResults = function() return true end,
+    RequestMoreCommoditySearchResults = function() return false end,
+    IsThrottledMessageSystemReady = function() return not w.ah.throttled end,
+    GetQuoteDurationRemaining = function() return 30 end,
+    StartCommoditiesPurchase = restricted("StartCommoditiesPurchase", function(id, qty)
+      table.insert(w.ah.starts, { itemID = id, quantity = qty })
+      later(function()
+        if qty > listed(id) then w:fire("COMMODITY_PRICE_UNAVAILABLE") return end
+        local total = math.floor(costOf(id, qty) * w.ah.markup / 100)
+        w:fire("COMMODITY_PRICE_UPDATED", math.floor(total / qty), total)
+      end)
+    end, true),
+    ConfirmCommoditiesPurchase = restricted("ConfirmCommoditiesPurchase", function(id, qty)
+      table.insert(w.ah.confirms, { itemID = id, quantity = qty })
+      later(function()
+        if w.ah.failNext then
+          w.ah.failNext = nil
+          w:fire("COMMODITY_PURCHASE_FAILED")
+          return
+        end
+        local total = math.floor(costOf(id, qty) * w.ah.markup / 100)
+        local left = qty
+        for _, l in ipairs(sortedListings(id)) do
+          local take = math.min(left, l.quantity)
+          l.quantity, left = l.quantity - take, left - take
+        end
+        w.money = w.money - total
+        w.bags[id] = (w.bags[id] or 0) + qty
+        w:fire("COMMODITY_PURCHASE_SUCCEEDED")
+        w:fire("BAG_UPDATE_DELAYED")
+      end)
+    end),
+    CancelCommoditiesPurchase = function() w.ah.cancels = w.ah.cancels + 1 end,
+  }
+
   if data.tsm then
     env.TSM_API = { GetCustomPriceValue = function(_, s)
       local id = tonumber(s:match("i:(%d+)"))
@@ -591,6 +690,27 @@ end
 function World:selectRecipe(recipeID)
   self.selected = recipeID
   self:trigger("ProfessionsRecipeListMixin.Event.OnRecipeSelected", { recipeID = recipeID })
+  self:runTimers()
+end
+
+-- The Blizzard Auction House (load-on-demand) opening and closing.
+function World:openAH()
+  local env = self.env
+  if not env.AuctionHouseFrame then
+    local f = newObj(self, "Frame", "AuctionHouseFrame", env.UIParent)
+    f:SetSize(800, 540)
+    f.__shown = false
+    env.AuctionHouseFrame = f
+    self:fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+  end
+  env.AuctionHouseFrame:Show()
+  self:fire("AUCTION_HOUSE_SHOW")
+  self:runTimers()
+end
+
+function World:closeAH()
+  self.env.AuctionHouseFrame:Hide()
+  self:fire("AUCTION_HOUSE_CLOSED")
   self:runTimers()
 end
 
