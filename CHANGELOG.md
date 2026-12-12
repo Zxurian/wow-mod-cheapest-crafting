@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.4.5] - 2026-12-12
+- Task List: each recipe under "Making" has a **View Chain** button that opens the Chain tab on that recipe, at that quantity, with the Buy/Craft choices of that work order.
+
 ## [0.4.4] - 2026-12-12
 - Chain: a line you already have in full, and the lines under it, no longer highlight Buy or Craft (no gold box, no green): you are doing neither. Both costs stay visible in grey and can still be clicked.
 

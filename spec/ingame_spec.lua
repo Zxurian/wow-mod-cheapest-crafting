@@ -740,6 +740,23 @@ describe("in game (fake client)", function()
       assert.is_true(has(frameText(w), "No tasks"))
     end)
 
+    it("View Chain shows that work order on the Chain tab: recipe, quantity and choices", function()
+      local w = chainWorld()
+      local box = w.env.CheapestCraftingQuantity
+      box:SetText("3"); box.__scripts.OnTextChanged(box, true); w:runTimers()
+      choiceCell(w, "4314/2997", "buy"):Click(); w:runTimers()
+      addToTasks(w)
+      w:selectRecipe(2964)                                   -- look at something else
+      w:closeProfession()
+      w:slashCmd("cc")
+      Mock.findButton(frame(w), "View Chain"):Click(); w:runTimers()
+      assert.is_true(frame(w):IsShown()); assert.equal(1, w.ns.Window.tab)
+      assert.is_true(has(frameText(w), "Double-stitched Woolen Shoulders"))
+      assert.equal("3", box:GetText())
+      assert.equal("buy", w.ns.CraftChain.state.choices["4314/2997"])
+      assert.is_true(choiceCell(w, "4314/2997", "buy").ccSelected)
+    end)
+
     it("adding again combines into one list, totalled under Making, and un-ticks what now needs more", function()
       local w = chainWorld()
       addToTasks(w)

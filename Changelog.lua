@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.4.5",
+    date = "2026-12-12",
+    lines = {
+      "Task List: each recipe under \"Making\" has a **View Chain** button that opens the Chain tab on that recipe, at that quantity, with the Buy/Craft choices of that work order.",
+    },
+  },
+  {
     version = "0.4.4",
     date = "2026-12-12",
     lines = {

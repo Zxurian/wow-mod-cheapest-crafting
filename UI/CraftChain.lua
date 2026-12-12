@@ -283,6 +283,17 @@ end
 
 Window.views[Window.TAB_CHAIN] = CraftChain
 
+-- Shows a work order on the Chain tab: that recipe, quantity and Buy/Craft choices
+-- (the Task List's "View Chain").
+function App:ViewChain(recipeID, quantity, choices, crafterChoices)
+  self:SelectRecipe(recipeID)   -- a different recipe resets the tab's state first
+  local S = CraftChain.state
+  S.quantity = quantity
+  S.choices, S.crafterChoices, S.expanded = copy(choices or {}), copy(crafterChoices or {}), {}
+  self:ShowMain(Window.TAB_CHAIN)
+  Window:redraw()   -- next frame: never redraw under the button that was clicked
+end
+
 App:OnEnableDo(function(app)
   local events = {}
   LibStub("AceEvent-3.0"):Embed(events)

@@ -49,7 +49,8 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
 - Task List: steps tick from your bags (not the bank), mail and crafts; at a mailbox,
   **Mail** sends a mail step's items; at a merchant, the Shopping List's **Buy** buttons buy
   what is missing. Adding more combines into the same list. A plan leaves the list once its
-  final item is made.
+  final item is made. **View Chain** beside a recipe under "Making" opens it on the Chain tab
+  at that quantity.
 - At the Auction House the Shopping List opens itself; **Scrape Auction House** at its top
   searches everything your plans use; your plans switch between buying and
   crafting where the prices say so, and a note says what changed. **Buy next** buys the

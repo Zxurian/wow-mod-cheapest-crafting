@@ -106,7 +106,11 @@ function TaskListView:render(c, win)
     if recipe then c:Icon(8, c.y + 2, 20, recipe.output.itemID) end
     local label = entry.quantity .. " " .. recipeName(entry.recipeID)
     if entry.owner and entry.owner ~= App.charKey then label = label .. Kit.GREY .. " (" .. entry.owner .. ")|r" end
-    c:Text(34, c.y + 4, c.width - 150, label, { font = GameFontHighlight })
+    c:Text(34, c.y + 4, c.width - 240, label, { font = GameFontHighlight })
+    c:Button(c.width - 200, c.y + 2, 100, 22, "View Chain", function()
+      local plan = global.store.plans[entry.ids[1]] or {}
+      App:ViewChain(entry.recipeID, entry.quantity, plan.choices, plan.crafterChoices)
+    end)
     c:Button(c.width - 96, c.y + 2, 90, 22, "Remove", function()
       for _, id in ipairs(entry.ids) do App:RemovePlan(id) end
       App:Later(function() App:SnapshotCounts() end)
