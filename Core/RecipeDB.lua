@@ -69,3 +69,52 @@ function RecipeDB.guildieCrafters(db, recipeID, ctx)
   table.sort(out)
   return out
 end
+
+-- Every output and reagent item reachable from recipeIDs through producers, at most
+-- maxDepth levels below the recipes' outputs. Cycle-safe. Returns { [itemID] = true }.
+function RecipeDB.reachableItems(db, recipeIDs, maxDepth)
+  local out = {}
+  local depthSeen = {}
+  local function visitRecipe(recipeID, depth)
+    local recipe = db.recipes and db.recipes[recipeID]
+    if not recipe then return end
+    if recipe.output then out[recipe.output.itemID] = true end
+    if depth >= maxDepth then return end
+    for _, slot in ipairs(recipe.slots or {}) do
+      for _, itemID in ipairs(slot.items) do
+        out[itemID] = true
+        -- Revisit only when reached at a shallower depth (more levels left below it).
+        if depthSeen[itemID] == nil or depthSeen[itemID] > depth + 1 then
+          depthSeen[itemID] = depth + 1
+          for _, producer in ipairs(RecipeDB.producers(db, itemID)) do
+            visitRecipe(producer, depth + 1)
+          end
+        end
+      end
+    end
+  end
+  for _, recipeID in ipairs(recipeIDs) do visitRecipe(recipeID, 0) end
+  return out
+end
+
+-- Every owned character the ownedCrafter rules allow for recipeID: ownedCrafter's
+-- pick first, then the rest alphabetically. A bind-on-pickup output: holder only.
+function RecipeDB.ownedCrafters(db, recipeID, ctx, holder)
+  local recipe = db.recipes and db.recipes[recipeID]
+  if not recipe then return {} end
+  holder = holder or ctx.current
+  local first = RecipeDB.ownedCrafter(db, recipeID, ctx, holder)
+  local known = (db.known and db.known[recipeID]) or {}
+  local bop = isBop(db, recipe)
+  local rest = {}
+  for char, yes in pairs(known) do
+    if yes and char ~= first and allowed(recipe, ctx, char) and (not bop or char == holder) then
+      rest[#rest + 1] = char
+    end
+  end
+  table.sort(rest)
+  local out = {}
+  if first then out[1] = first end
+  for _, char in ipairs(rest) do out[#out + 1] = char end
+  return out
+end

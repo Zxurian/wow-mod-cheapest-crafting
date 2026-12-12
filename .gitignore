@@ -3,3 +3,6 @@ Libs/
 .release/
 tools/hererocks.py
 .superpowers/
+tools/ace3-src/
+debug/in-game savedvariables/
+debug/WTF/

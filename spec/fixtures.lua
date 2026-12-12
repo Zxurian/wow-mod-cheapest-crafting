@@ -54,7 +54,7 @@ function F.world()
     [9600] = scrape(150),
   }
   local vendor = {
-    [2320] = { unitPrice = 10, vendor = "Tailoring Supplies", zone = "Stormwind",
+    [2320] = { price = 10, lot = 1, vendor = "Tailoring Supplies", zone = "Stormwind",
                faction = "Alliance", seenAt = 0 },
   }
   local ps = ns.PriceService.new{ vendor = vendor, scrapes = scrapes, now = function() return 100 end }

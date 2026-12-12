@@ -25,14 +25,20 @@ function ShoppingList.build(planned, prices, opts)
     local have = (planned.remaining and planned.remaining[itemID]) or 0
     local row = { itemID = itemID, need = need, have = have, toBuy = math.max(0, need - have),
                   actual = false, short = false }
-    local unit, where = prices:buyUnit(itemID)
+    -- Where to buy: the cheaper total for what is left to buy (vendors sell in lots).
+    local where
+    if row.toBuy > 0 then
+      _, where = prices:buyCost(itemID, row.toBuy)
+    else
+      _, where = prices:buyUnit(itemID)
+    end
     row.source = where or "ah"
 
     if row.source == "vendor" then
-      local _, rec = prices:vendorUnit(itemID)
+      local unit, rec = prices:vendorUnit(itemID)
       row.unitPrice = unit
-      row.cost = unit * row.toBuy
-      row.vendor, row.zone = rec.vendor, rec.zone
+      row.cost = prices:vendorCost(itemID, row.toBuy)
+      row.vendor, row.zone, row.lot = rec.vendor, rec.zone, math.max(1, rec.lot or 1)
     else
       local scrape = prices:scrape(itemID)
       local age = scrape and scrape.scannedAt and (now - scrape.scannedAt) or nil

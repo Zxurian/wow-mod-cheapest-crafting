@@ -6,7 +6,8 @@ local PriceService = {}
 PriceService.__index = PriceService
 ns.PriceService = PriceService
 
--- opts = { vendor = { [itemID] = { unitPrice, vendor, zone, faction, stock, seenAt } },
+-- opts = { vendor = { [itemID] = vendorRecord } (VendorDB.flatten output:
+--            { price, lot, vendor, zone, faction, stock, seenAt }),
 --          scrapes = { [itemID] = { scannedAt, listings = { { unitPrice, quantity }, ... } } },
 --          adapter = function(itemID) -> copper|nil  (3rd-party source, optional),
 --          now = function() -> seconds }
@@ -43,11 +44,20 @@ function PriceService:ahUnit(itemID)
   return nil, nil, nil
 end
 
--- Returns copper|nil, vendorRecord|nil.
+-- Price of one item from a vendor (price / lot: may be fractional, display and
+-- comparison only). Returns number|nil, vendorRecord|nil.
 function PriceService:vendorUnit(itemID)
   local rec = self.vendor[itemID]
-  if rec and rec.unitPrice ~= nil then return rec.unitPrice, rec end
+  if rec and rec.price ~= nil then return rec.price / math.max(1, rec.lot or 1), rec end
   return nil, nil
+end
+
+-- Vendors sell in lots: buying qty costs whole lots. Returns copper|nil, vendorRecord|nil.
+function PriceService:vendorCost(itemID, qty)
+  local rec = self.vendor[itemID]
+  if not (rec and rec.price ~= nil) then return nil, nil end
+  local lot = math.max(1, rec.lot or 1)
+  return math.ceil(qty / lot) * rec.price, rec
 end
 
 -- Cheaper of vendor and AH; a tie goes to the vendor.
@@ -85,8 +95,7 @@ end
 -- Cheaper total of vendor and AH for qty units; a tie goes to the vendor.
 -- Returns copper|nil, where ("vendor"|"ah"|nil).
 function PriceService:buyCost(itemID, qty)
-  local unit = self:vendorUnit(itemID)
-  local v = unit ~= nil and unit * qty or nil
+  local v = self:vendorCost(itemID, qty)
   local a = self:ahCost(itemID, qty)
   if v ~= nil and (a == nil or v <= a) then return v, "vendor" end
   if a ~= nil then return a, "ah" end

@@ -57,4 +57,52 @@ describe("RecipeDB", function()
                        ["Cat-R"] = { Tailoring = true } }
     assert.same({"Bob-R", "Cat-R"}, ns.RecipeDB.guildieCrafters(w.db, 2963, w.ctx))
   end)
+
+  describe("reachableItems", function()
+    local function keys(t)
+      local out = {}
+      for k, v in pairs(t) do if v then out[#out + 1] = k end end
+      table.sort(out)
+      return out
+    end
+
+    it("lists every output and reagent reachable from the recipes", function()
+      assert.same({2320, 2589, 2996, 4307}, keys(ns.RecipeDB.reachableItems(w.db, {3840}, 12)))
+    end)
+
+    it("terminates on loops", function()
+      assert.same({9200, 9201}, keys(ns.RecipeDB.reachableItems(w.db, {9002}, 12)))
+    end)
+
+    it("stops at maxDepth", function()
+      assert.same({2320, 2996, 4307}, keys(ns.RecipeDB.reachableItems(w.db, {3840}, 1)))
+    end)
+
+    it("ignores unknown recipe IDs", function()
+      assert.same({}, keys(ns.RecipeDB.reachableItems(w.db, {123}, 12)))
+    end)
+  end)
+
+  describe("ownedCrafters", function()
+    it("lists the default pick first, then the rest alphabetically", function()
+      w.db.known[2963] = { ["Main-R"] = true, ["Alt-R"] = true, ["Zed-R"] = true }
+      assert.same({"Main-R", "Alt-R", "Zed-R"}, ns.RecipeDB.ownedCrafters(w.db, 2963, w.ctx, "Main-R"))
+      assert.same({"Zed-R", "Alt-R", "Main-R"}, ns.RecipeDB.ownedCrafters(w.db, 2963, w.ctx, "Zed-R"))
+    end)
+
+    it("leaves out alts whose profession is not included", function()
+      w.db.known[2963] = { ["Main-R"] = true, ["Alt-R"] = true }
+      w.ctx.includedProfessions.Tailoring = nil
+      assert.same({"Main-R"}, ns.RecipeDB.ownedCrafters(w.db, 2963, w.ctx, "Main-R"))
+    end)
+
+    it("only the holder for a bind-on-pickup output", function()
+      w.db.known[2963] = { ["Main-R"] = true, ["Alt-R"] = true }
+      w.db.items[2996] = { bop = true }
+      assert.same({"Alt-R"}, ns.RecipeDB.ownedCrafters(w.db, 2963, w.ctx, "Alt-R"))
+      w.db.known[2963] = { ["Alt-R"] = true }
+      assert.same({}, ns.RecipeDB.ownedCrafters(w.db, 2963, w.ctx, "Main-R"))
+    end)
+  end)
 end)
+

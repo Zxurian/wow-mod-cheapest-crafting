@@ -98,4 +98,20 @@ describe("ShoppingList.build", function()
     local row = list.ah[1]
     assert.is_true(row.actual); assert.is_true(row.short); assert.equal(0, row.cost)
   end)
+
+  it("charges vendor lots", function()
+    w.vendor[159] = { price = 25, lot = 5, vendor = "Innkeeper", zone = "Goldshire", faction = "Alliance" }
+    local list = build({ raw = { [159] = 6 }, remaining = {} })
+    local row = list.vendor[1]
+    assert.equal(159, row.itemID); assert.equal(50, row.cost); assert.equal(5, row.lot)
+    assert.equal(5, row.unitPrice); assert.equal(50, list.vendorSubtotal)
+  end)
+
+  it("picks the cheaper total for the quantity to buy, not the per-unit price (lots)", function()
+    w.vendor[159] = { price = 25, lot = 5, vendor = "Innkeeper", zone = "Goldshire" }
+    w.scrapes[159] = { scannedAt = 100, listings = { { unitPrice = 6, quantity = 100 } } }
+    local list = build({ raw = { [159] = 1 }, remaining = {} })
+    assert.equal(0, #list.vendor); assert.equal(1, #list.ah); assert.equal(6, list.ah[1].cost)
+  end)
 end)
+

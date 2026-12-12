@@ -16,14 +16,44 @@ Crafting removes that friction in three steps:
 
 ## Status
 
-Version 0.1.0 contains the core calculations only (tested out of game). The in-game
-windows, data capture and Auction House features arrive in the next releases, once
-the WoW: Forever API has been confirmed with the debug probe below.
+It runs in game (since 0.2): it records your characters, professions, recipes, vendors,
+bags/bank, mail and crafts; prices through TSM, Auctionator, Auctioneer or its own data;
+and shows the Cheapest Crafting window (Chain, Task List and Shopping List tabs), Options,
+a minimap button and this changelog on update.
+
+Still to come (Plan 3): the Auction House **Scrape Shopping List** button, passive capture
+of your own AH searches, **Buy next** with the price guard, and the vendor **Buy all from
+this vendor** button with the same guard (per-item vendor Buy buttons are already in).
+Until then Auction House prices come from the selected 3rd-party price source.
 
 ## Install
 
-Copy the `CheapestCrafting` folder into `World of Warcraft/<flavour>/Interface/AddOns/`.
-Release packages include the Ace3 libraries; a plain checkout of this repository does not.
+From a release package: copy the `CheapestCrafting` folder into
+`World of Warcraft/<flavour>/Interface/AddOns/`. Release packages include the Ace3 libraries.
+
+From a checkout of this repository (needs `git`):
+
+```sh
+make libs                                                     # Ace3 into ./Libs
+make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
+```
+
+`make install` replaces `<WOW_ADDONS>/CheapestCrafting` with the addon files only.
+
+## Usage
+
+- Open a profession: the **Cheapest Crafting** window opens beside it on the Chain tab for
+  the selected recipe. Click a Buy or Craft cost to choose it; **Add to Task List** adds
+  the chain as a plan, whose tasks are fixed from then on (only their progress changes).
+  Drag the window anywhere; Options has "Reset window position".
+- Task List: steps tick from your bags (not the bank), mail and crafts; at a mailbox,
+  **Mail** sends a mail step's items; at a merchant, the Shopping List's **Buy** buttons buy
+  what is missing. Adding more combines into the same list. A plan leaves the list once its
+  final item is made.
+- `/cc` — Task List · `/cc list` — Shopping List · `/cc chain` — Chain ·
+  `/cc options` — Options · `/cc changelog` — changelog.
+- Minimap button: left-click opens/closes the window, right-click Options, drag to move.
+- Options are also under the game's AddOns settings as **Cheapest Crafting**.
 
 ## Development
 
@@ -32,11 +62,18 @@ Requires `python3`, `curl` and a C compiler. Everything installs locally into `.
 
 ```sh
 make setup      # Lua 5.1 + LuaRocks + busted into ./.lua
-make test       # run the test suite (busted)
+make test       # compile-check every addon Lua file, then run the test suite (busted)
+make check      # compile check only
+make libs       # Ace3 into ./Libs (from GitHub)
+make install WOW_ADDONS=/path/to/Interface/AddOns
 make changelog  # regenerate Changelog.lua from CHANGELOG.md
 ```
 
-- `Core/` is pure Lua 5.1 with no WoW API calls, so it can be tested out of game.
+- `Core/` is pure Lua 5.1 with no WoW API calls, so it can be tested out of game (a test
+  enforces it). `Game/` (event capture), `UI/` (windows built from the game's own
+  templates) and `Main.lua` (the AceAddon) need the game; `spec/ingame_spec.lua` drives
+  them through a small fake client (`spec/wowmock.lua`) to catch errors and missing
+  content before testing in game.
 - `CHANGELOG.md` is the source of truth for the in-game changelog; after editing it,
   run `make changelog`. A test fails if the two disagree.
 - Libraries (Ace3) are pulled in by the packager from `.pkgmeta` and are not committed.

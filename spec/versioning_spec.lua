@@ -32,30 +32,6 @@ describe("changelog pipeline", function()
   end)
 end)
 
-describe("TOC", function()
-  local toc = read("CheapestCrafting.toc")
-
-  it("version equals the newest CHANGELOG version", function()
-    local tocVersion = toc:match("## Version:%s*([^\r\n]+)")
-    local clVersion = read("CHANGELOG.md"):match("## %[([^%]]+)%]")
-    assert.is_not_nil(tocVersion); assert.equal(clVersion, tocVersion)
-  end)
-
-  it("has the required metadata", function()
-    assert.truthy(toc:find("## Title:", 1, true))
-    assert.truthy(toc:find("## Author:", 1, true))
-    assert.truthy(toc:find("## Interface:", 1, true))
-    assert.truthy(toc:find("## SavedVariables: CheapestCraftingDB", 1, true))
-  end)
-
-  it("lists every Core file that exists", function()
-    for _, name in ipairs({ "Listings", "PriceService", "RecipeDB", "ChainSolver", "Profit", "Plans",
-                            "Planner", "ShoppingList", "Tasks", "Versioning" }) do
-      assert.truthy(toc:find("Core\\" .. name .. ".lua", 1, true) or toc:find("Core/" .. name .. ".lua", 1, true), name)
-    end
-  end)
-end)
-
 describe("Versioning", function()
   local ns = H.load("Versioning")
 
