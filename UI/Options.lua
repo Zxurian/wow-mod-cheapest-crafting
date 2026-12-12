@@ -10,7 +10,7 @@ App:OnEnableDo(function(app)
   AceConfig:RegisterOptionsTable("CheapestCrafting", function()
     return ns.OptionsTable.build(app.global, app.profile, {
       env = _G,
-      realm = GetNormalizedRealmName(),
+      realm = app.realm,
       showChangelog = function() app.commands.changelog() end,
       onChange = function()
         app:UpdateMinimapButton()

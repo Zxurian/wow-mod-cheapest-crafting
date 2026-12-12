@@ -29,7 +29,11 @@ function App:OnInitialize()
 end
 
 function App:OnEnable()
-  self.charKey = ns.DB.charKey(UnitName("player"), GetNormalizedRealmName())
+  local name = UnitName("player")
+  -- GetNormalizedRealmName can be empty; fall back to the display realm name.
+  self.realm = ns.DB.realmName(GetNormalizedRealmName(), GetRealmName())
+  self.charKey = ns.DB.charKey(name, self.realm)
+  ns.DB.repairCharKey(self.global, name, self.charKey)
   self.faction = UnitFactionGroup("player")
   local char = ns.DB.ensureChar(self.global, self.charKey)
   char.faction = self.faction

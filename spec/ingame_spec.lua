@@ -28,6 +28,7 @@ local function newWorld(opts)
                             [THREAD] = { name = "Fine Thread" } },
     tsm = { [WOOL] = 50, [BOLT] = 400, [THREAD] = 100, [SHOULDERS] = 3000 },
     professionList = opts.professionList,
+    realm = opts.realm, displayRealm = opts.displayRealm,
     professionIndices = opts.professionIndices,
   }
 end
@@ -211,6 +212,33 @@ describe("in game (fake client)", function()
       local n = 0
       for _ in pairs(w.ns.App.global.overrides) do n = n + 1 end
       assert.equal(1, n)
+    end)
+  end)
+
+  describe("character key", function()
+    it("falls back to the display realm when the normalized one is empty", function()
+      local w = newWorld{ realm = "", displayRealm = "Some Realm" }:login()
+      assert.equal("Main-SomeRealm", w.ns.App.charKey)
+    end)
+
+    it("never builds Name- and repairs data saved that way", function()
+      local w = newWorld{ realm = "", displayRealm = "" }
+      w.env.CheapestCraftingDB = { global = { chars = { ["Main-"] = { professions = { Tailoring = { skill = 5 } },
+                                                                       counts = {} } },
+                                              known = { [2964] = { ["Main-"] = true } } } }
+      w:login()
+      assert.equal("Main", w.ns.App.charKey)
+      assert.is_nil(w.ns.App.global.chars["Main-"]); assert.is_true(w.ns.App.global.known[2964].Main)
+      local w2 = newWorld{ realm = "R" }
+      w2.env.CheapestCraftingDB = { global = { chars = { ["Main-"] = { professions = {}, counts = {} } } } }
+      w2:login()
+      assert.is_nil(w2.ns.App.global.chars["Main-"]); assert.is_table(w2.ns.App.global.chars["Main-R"])
+    end)
+
+    it("Options lists characters by their full key", function()
+      local w = newWorld():login()
+      local t = w.options.CheapestCrafting()
+      assert.equal("Characters: Main-R", t.args.professions.args.Tailoring.desc)
     end)
   end)
 

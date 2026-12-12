@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.2.2] - 2026-12-12
+- Fixed characters showing as "Name-" (no realm) in Options and elsewhere; data saved under the broken name is moved to the full Name-Realm automatically at login.
+
 ## [0.2.1] - 2026-12-12
 - All windows now use the game's own window style (title bar, close button, scroll bar, tabs) instead of plain grey frames.
 - Craft Chain: item icons, arrow buttons to expand and collapse, a table with Need / Buy / Craft / Use / Crafter columns, raw materials with icons, and a cleaner profit panel.

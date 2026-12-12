@@ -379,8 +379,8 @@ function M.new(data)
     if unit == "player" then return "Alliance" end
     return w.merchant and w.merchant.faction
   end
-  env.GetNormalizedRealmName = function() return "R" end
-  env.GetRealmName = function() return "R" end
+  env.GetNormalizedRealmName = function() if data.realm ~= nil then return data.realm end return "R" end
+  env.GetRealmName = function() if data.displayRealm ~= nil then return data.displayRealm end return "R" end
   env.GetZoneText = function() return "Stormwind City" end
 
   -- Items

@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.2.2",
+    date = "2026-12-12",
+    lines = {
+      "Fixed characters showing as \"Name-\" (no realm) in Options and elsewhere; data saved under the broken name is moved to the full Name-Realm automatically at login.",
+    },
+  },
+  {
     version = "0.2.1",
     date = "2026-12-12",
     lines = {

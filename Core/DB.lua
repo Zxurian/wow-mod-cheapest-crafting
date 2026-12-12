@@ -20,17 +20,32 @@ DB.PROFILE_DEFAULTS = {
   minimap = { angle = 225, hide = false },
 }
 
+local function hasText(s) return s ~= nil and s ~= "" end
+
+-- The realm part of character keys: the normalized realm name, else the display name
+-- without spaces or dashes (what normalizing does), else nil.
+function DB.realmName(normalized, display)
+  if hasText(normalized) then return normalized end
+  if hasText(display) then
+    local r = display:gsub("[%s%-]", "")
+    if r ~= "" then return r end
+  end
+  return nil
+end
+
+-- "Name-Realm"; just "Name" when the realm is unknown (never "Name-").
 function DB.charKey(name, realm)
+  if not hasText(realm) then return name end
   return name .. "-" .. realm
 end
 
--- "Bob" -> "Bob-Realm"; "Bob-Other" stays; spaces trimmed; nil/"" -> nil.
+-- "Bob" -> "Bob-Realm"; "Bob-Other" stays; spaces and a dangling "-" trimmed; nil/"" -> nil.
 function DB.normalizeName(name, realm)
   if name == nil then return nil end
-  name = tostring(name):match("^%s*(.-)%s*$")
+  name = tostring(name):match("^%s*(.-)%s*$"):gsub("%-+$", "")
   if name == "" then return nil end
   if name:find("-", 1, true) then return name end
-  return name .. "-" .. realm
+  return DB.charKey(name, realm)
 end
 
 local TABLES = { "recipes", "known", "items", "chars", "vendors", "scrapes", "overrides",
@@ -68,4 +83,76 @@ function DB.canonicalName(global, name, realm)
     end
   end
   return key
+end
+
+-- Moves keys in t from `from` to `to` (one level). A value already under `to` wins
+-- unless merge(old, new) combines them.
+local function moveKey(t, from, to, merge)
+  if type(t) ~= "table" or t[from] == nil then return end
+  if t[to] == nil then
+    t[to] = t[from]
+  elseif merge then
+    t[to] = merge(t[from], t[to])
+  end
+  t[from] = nil
+end
+
+local function mergeTables(old, new)
+  for k, v in pairs(old) do
+    if new[k] == nil then new[k] = v end
+  end
+  return new
+end
+
+local function mergeCounts(old, new)
+  for k, v in pairs(old) do
+    if type(v) == "table" and type(new[k]) == "table" then
+      mergeCounts(v, new[k])
+    elseif type(v) == "number" then
+      new[k] = (new[k] or 0) + v
+    elseif new[k] == nil then
+      new[k] = v
+    end
+  end
+  return new
+end
+
+local function escapePattern(s)
+  return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+end
+
+-- Renames a character key everywhere it is stored.
+function DB.renameChar(global, from, to)
+  moveKey(global.chars, from, to)
+  moveKey(global.seenCharProfs, from, to, mergeTables)
+  for _, chars in pairs(global.known or {}) do moveKey(chars, from, to) end
+  for _, plan in pairs((global.store and global.store.plans) or {}) do
+    if plan.owner == from then plan.owner = to end
+    for path, who in pairs(plan.crafterChoices or {}) do
+      if who == from then plan.crafterChoices[path] = to end
+    end
+  end
+  local obs = global.obs or {}
+  for _, field in ipairs({ "sent", "received" }) do
+    local t = obs[field] or {}
+    moveKey(t, from, to, mergeCounts)
+    for _, inner in pairs(t) do moveKey(inner, from, to, mergeCounts) end
+  end
+  moveKey(obs.crafted or {}, from, to, mergeCounts)
+  -- Override ids name characters between ":" / ">" separators.
+  local renamed = {}
+  local pat = "([:>])" .. escapePattern(from) .. "([:>])"
+  for id, v in pairs(global.overrides or {}) do
+    renamed[(id:gsub(pat, "%1" .. to:gsub("%%", "%%%%") .. "%2"))] = v
+  end
+  global.overrides = renamed
+end
+
+-- Earlier versions could save a character as "Name-" when the realm was not known
+-- yet. Moves that data to the correct key. Returns whether anything was repaired.
+function DB.repairCharKey(global, name, key)
+  local broken = name .. "-"
+  if broken == key or global.chars[broken] == nil then return false end
+  DB.renameChar(global, broken, key)
+  return true
 end

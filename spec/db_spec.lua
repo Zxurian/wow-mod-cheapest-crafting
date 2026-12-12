@@ -59,5 +59,76 @@ describe("DB", function()
     assert.equal("stranger-Realm", ns.DB.canonicalName(g, "stranger", "Realm"))
     assert.is_nil(ns.DB.canonicalName(g, "", "Realm"))
   end)
+
+  describe("realm fallbacks", function()
+    it("realmName prefers the normalized realm, then the display name without spaces", function()
+      assert.equal("AreaFiftyTwo", ns.DB.realmName("AreaFiftyTwo", "Area Fifty Two"))
+      assert.equal("AreaFiftyTwo", ns.DB.realmName("", "Area Fifty Two"))
+      assert.equal("AreaFiftyTwo", ns.DB.realmName(nil, "Area Fifty Two"))
+      assert.equal("AzjolNerub", ns.DB.realmName(nil, "Azjol-Nerub"))
+      assert.is_nil(ns.DB.realmName("", ""))
+      assert.is_nil(ns.DB.realmName(nil, nil))
+    end)
+
+    it("without a realm a key is the bare name, never Name-", function()
+      assert.equal("Xandai", ns.DB.charKey("Xandai", nil))
+      assert.equal("Xandai", ns.DB.charKey("Xandai", ""))
+      assert.equal("Bob", ns.DB.normalizeName("Bob", ""))
+      assert.equal("Bob", ns.DB.normalizeName("Bob", nil))
+      assert.equal("Bob-R", ns.DB.normalizeName("Bob-", "R"))
+    end)
+  end)
+
+  describe("repairing a character saved as Name-", function()
+    local function broken()
+      local g = ns.DB.ensure({})
+      local old = "Xandai-"
+      g.chars[old] = { professions = { Tailoring = { skill = 50 } }, counts = { [1] = 2 }, faction = "Alliance" }
+      g.known[100] = { [old] = true, ["Alt-R"] = true }
+      g.seenCharProfs[old] = { Tailoring = true }
+      ns.Plans.add(g.store, 100, 2, {}, { ["1/2"] = old }, old, 0)
+      ns.Obs.addSent(g.obs, old, "Alt-R", 5, 3)
+      ns.Obs.addSent(g.obs, "Alt-R", old, 6, 1)
+      ns.Obs.addReceived(g.obs, old, "Alt-R", 6, 1)
+      ns.Obs.addReceived(g.obs, "Alt-R", old, 5, 3)
+      ns.Obs.addCrafted(g.obs, old, 100, 4)
+      g.overrides["buy:Xandai-:5"] = true
+      g.overrides["mail:Xandai->Alt-R:5"] = false
+      g.overrides["mail:Alt-R>Xandai-:6"] = true
+      g.overrides["buy:Alt-R:5"] = true
+      return g
+    end
+
+    it("moves everything to the corrected key", function()
+      local g = broken()
+      assert.is_true(ns.DB.repairCharKey(g, "Xandai", "Xandai-R"))
+      local new = "Xandai-R"
+      assert.is_nil(g.chars["Xandai-"]); assert.equal(50, g.chars[new].professions.Tailoring.skill)
+      assert.is_true(g.known[100][new]); assert.is_nil(g.known[100]["Xandai-"]); assert.is_true(g.known[100]["Alt-R"])
+      assert.is_true(g.seenCharProfs[new].Tailoring); assert.is_nil(g.seenCharProfs["Xandai-"])
+      assert.equal(new, g.store.plans[100].owner); assert.equal(new, g.store.plans[100].crafterChoices["1/2"])
+      assert.equal(3, g.obs.sent[new]["Alt-R"][5]); assert.equal(1, g.obs.sent["Alt-R"][new][6])
+      assert.equal(1, g.obs.received[new]["Alt-R"][6]); assert.equal(3, g.obs.received["Alt-R"][new][5])
+      assert.equal(4, g.obs.crafted[new][100])
+      assert.same({ ["buy:Xandai-R:5"] = true, ["mail:Xandai-R>Alt-R:5"] = false,
+                    ["mail:Alt-R>Xandai-R:6"] = true, ["buy:Alt-R:5"] = true }, g.overrides)
+    end)
+
+    it("merges into an existing record without losing the newer one", function()
+      local g = broken()
+      g.chars["Xandai-R"] = { professions = { Mining = { skill = 10 } }, counts = {} }
+      ns.DB.repairCharKey(g, "Xandai", "Xandai-R")
+      assert.equal(10, g.chars["Xandai-R"].professions.Mining.skill)
+      assert.is_nil(g.chars["Xandai-R"].professions.Tailoring)
+      assert.is_nil(g.chars["Xandai-"])
+    end)
+
+    it("does nothing when there is no broken key", function()
+      local g = ns.DB.ensure({})
+      ns.DB.ensureChar(g, "Xandai-R")
+      assert.is_false(ns.DB.repairCharKey(g, "Xandai", "Xandai-R"))
+      assert.is_false(ns.DB.repairCharKey(g, "Xandai", "Xandai-"))
+    end)
+  end)
 end)
 

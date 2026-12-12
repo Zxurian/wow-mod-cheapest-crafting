@@ -23,7 +23,7 @@ local function onSendMail(recipient)
       any = true
     end
   end
-  local to = ns.DB.canonicalName(App.global, recipient, GetNormalizedRealmName())
+  local to = ns.DB.canonicalName(App.global, recipient, App.realm)
   pending = (any and to) and { to = to, items = items } or nil
 end
 
@@ -43,7 +43,7 @@ end
 
 local function recordTaken(index, attachIndex)
   local sender = select(3, GetInboxHeaderInfo(index))
-  local from = ns.DB.canonicalName(App.global, sender, GetNormalizedRealmName())
+  local from = ns.DB.canonicalName(App.global, sender, App.realm)
   if not from then return end
   local first, last = 1, (ATTACHMENTS_MAX_RECEIVE or 16)
   if attachIndex then first, last = attachIndex, attachIndex end
