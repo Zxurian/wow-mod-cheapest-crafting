@@ -86,6 +86,17 @@ describe("Session", function()
     assert.is_nil(next(g.store.plans))
   end)
 
+  it("a plan that buys its product finishes when bought", function()
+    g.scrapes[4307] = { scannedAt = 0, listings = { { unitPrice = 40, quantity = 1000 } } }
+    local p = ns.Session.addPlan(g, 3840, 3, {}, {}, "Main-R", 0, args())
+    assert.is_true(p.rootBuy); assert.equal("buy:Main-R:4307", p.rootStep)
+    assert.equal(1, #p.steps); assert.equal("buy:Main-R:4307", p.steps[1].id)
+    assert.equal(0, #ns.Session.finishPlans(g))
+    g.chars["Main-R"].counts = { [4307] = 3 }
+    local done = ns.Session.finishPlans(g)
+    assert.equal(1, #done); assert.equal(p, done[1])
+  end)
+
   it("adding to the list combines with what is there and un-ticks steps that now need more", function()
     ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
     g.overrides["buy:Main-R:2589"] = true

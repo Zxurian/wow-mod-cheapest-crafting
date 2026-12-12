@@ -21,6 +21,23 @@ end
 describe("ChainSolver market pass", function()
   before_each(function() w = F.world() end)
 
+  it("buys the product when that is cheaper", function()
+    w.scrapes[4307] = { scannedAt = 0, listings = { { unitPrice = 40, quantity = 1000 } } }
+    local r = solve{ recipeID = 3840, quantity = 2 }
+    assert.equal("buy", r.market.choice); assert.equal("buy", r.market.defaultChoice)
+    assert.equal(100, r.market.craftCost); assert.equal(80, r.market.cost)
+    assert.equal(2, r.raw[4307]); assert.is_nil(r.raw[2589]); assert.is_nil(r.raw[2320])
+    assert.equal("buy", r.actual.choice)
+    assert.equal(100, r.full.craftCost); assert.equal(2, r.full.crafts)
+  end)
+
+  it("honours a craft choice at the root", function()
+    w.scrapes[4307] = { scannedAt = 0, listings = { { unitPrice = 40, quantity = 1000 } } }
+    local r = solve{ recipeID = 3840, quantity = 1, choices = { ["4307"] = "craft" } }
+    assert.equal("craft", r.market.choice); assert.equal("buy", r.market.defaultChoice)
+    assert.is_nil(r.raw[4307]); assert.equal(4, r.raw[2589])
+  end)
+
   it("prices the linen gloves chain", function()
     local r = solve{ recipeID = 3840, quantity = 1 }
     local bolt = child(r.market, 2996)

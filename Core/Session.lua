@@ -49,7 +49,13 @@ function Session.freeze(global, plan, a)
     end
   end
   plan.reserved = reserved
-  plan.rootStep = "craft:" .. ctx.current .. ":" .. plan.recipeID
+  -- A product cheaper to buy than to make is one buy step; the plan is done when bought.
+  plan.rootBuy = actual.choice ~= "craft" or nil
+  if plan.rootBuy then
+    plan.rootStep = "buy:" .. ctx.current .. ":" .. actual.itemID
+  else
+    plan.rootStep = "craft:" .. ctx.current .. ":" .. plan.recipeID
+  end
   plan.rootCrafts = actual.crafts
   return plan
 end
@@ -80,8 +86,18 @@ end
 -- Returns the finished plans.
 function Session.finishPlans(global)
   local finished = {}
+  local obs
   for _, plan in ipairs(ns.Plans.ordered(global.store)) do
-    if plan.steps and plan.rootCrafts then
+    if plan.steps and plan.rootBuy then
+      obs = obs or ns.Obs.forTasks(global)
+      for _, s in ipairs(plan.steps) do
+        if s.id == plan.rootStep and select(2, ns.Tasks.progress(s, obs)) then
+          Session.removePlan(global, plan.id)
+          finished[#finished + 1] = plan
+          break
+        end
+      end
+    elseif plan.steps and plan.rootCrafts then
       local byChar = global.obs.crafted[plan.owner]
       local crafted = byChar and byChar[plan.recipeID] or 0
       if crafted >= plan.rootCrafts then

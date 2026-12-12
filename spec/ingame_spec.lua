@@ -26,7 +26,7 @@ local function newWorld(opts)
     items = opts.items or { [SHOULDERS] = { name = "Double-stitched Woolen Shoulders" },
                             [BOLT] = { name = "Bolt of Woolen Cloth" }, [WOOL] = { name = "Wool Cloth" },
                             [THREAD] = { name = "Fine Thread" } },
-    tsm = { [WOOL] = 50, [BOLT] = 400, [THREAD] = 100, [SHOULDERS] = 3000 },
+    tsm = opts.tsm or { [WOOL] = 50, [BOLT] = 400, [THREAD] = 100, [SHOULDERS] = 3000 },
     professionList = opts.professionList,
     realm = opts.realm, displayRealm = opts.displayRealm,
     regional = opts.regional, surname = opts.surname,
@@ -200,6 +200,19 @@ describe("in game (fake client)", function()
       assert.equal("buy", w.ns.CraftChain.state.choices["4314/2997"])
       choiceCell(w, "4314/2997", "craft"):Click(); w:runTimers()
       assert.equal("craft", w.ns.CraftChain.state.choices["4314/2997"])
+    end)
+
+    it("offers Buy on the product line and picks it when cheaper", function()
+      local w = chainWorld{ tsm = { [WOOL] = 50, [BOLT] = 400, [THREAD] = 100, [SHOULDERS] = 100 } }
+      assert.is_table(choiceCell(w, "4314", "buy"))
+      assert.is_table(choiceCell(w, "4314", "craft"))
+      assert.is_true(has(frameText(w), "not needed"))
+      addToTasks(w)
+      tab(w, 2)
+      assert.is_true(has(frameText(w), "Buy 1 Double-stitched Woolen Shoulders"), frameText(w))
+      tab(w, 1)
+      choiceCell(w, "4314", "craft"):Click(); w:runTimers()
+      assert.equal("craft", w.ns.CraftChain.state.choices["4314"])
     end)
 
     it("colours g, s and c in money", function()

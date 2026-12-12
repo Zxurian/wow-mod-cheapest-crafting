@@ -119,15 +119,12 @@ function CraftChain:drawRow(c, row, byPath, index)
   local craftable = node.recipeID ~= nil and node.crafter ~= nil and node.flag ~= "loop" and node.flag ~= "depth"
   local cheaper = row.cheaper
   if not craftable and cheaper == "craft" then cheaper = node.buyCost ~= nil and "buy" or nil end
-  local choosable = not isRoot and craftable
-  local choice = isRoot and "craft" or node.choice
+  -- The product line too: buying it outright wins when that is cheaper.
+  local choosable = craftable or (isRoot and node.buyCost ~= nil)
+  local choice = node.choice
   if row.unneeded then choice = nil end   -- no gold box on lines that aren't used
-  if not isRoot then
-    self:costCell(c, y, row, "buy", node.buyCost, {
-      cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable })
-  else
-    c:Text(COL.buy.x, y + 2, COL.buy.w, Kit.Money(node.buyCost, Kit.GREY), { justify = "RIGHT" })
-  end
+  self:costCell(c, y, row, "buy", node.buyCost, {
+    cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable })
   if node.recipeID then
     self:costCell(c, y, row, "craft", node.craftCost, {
       cheaper = craftable and cheaper == "craft" and node.craftCost ~= nil,

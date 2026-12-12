@@ -58,7 +58,7 @@ function ChainView.rows(result, expanded, nameOf)
     end
     rows[#rows + 1] = row
     if row.expandable and row.expanded then
-      local below = unneeded or (not isRoot and node.choice ~= "craft")
+      local below = unneeded or node.choice ~= "craft"
       for _, c in ipairs(kids) do walk(c, false, below) end
     end
   end
