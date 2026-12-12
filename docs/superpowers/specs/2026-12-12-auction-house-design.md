@@ -56,7 +56,7 @@ stopping to ask only when the live price is meaningfully above what was scraped.
   `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`, `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`.
   Every one is called through an existence check; missing → the feature says so instead of
   erroring.
-- **Hardware events:** `ConfirmCommoditiesPurchase` needs a click. A commodity buy is two
+- **Hardware events:** `StartCommoditiesPurchase` needs a click; a commodity buy is two
   server steps (quote, then confirm); the server fills from the cheapest listings itself —
   we choose only the quantity.
 - Nothing periodic: the scrape sends its next query from the previous query's result event
@@ -91,7 +91,8 @@ cheapest wins at every level including the product.
 - One query in flight. Each `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` stores that item's
   listings and sends the next query (or waits for `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`
   when the throttle isn't ready). A query with no answer within a one-off timeout (5 s,
-  builder's call) is marked "no answer" and the scrape moves on. Progress shows in the
+  builder's call) is marked "no answer" and the scrape moves on. Searches are limited to
+  100 a minute (Warcraft Wiki); one in flight plus the throttle-ready event stays under it. Progress shows in the
   header: "Scraping 3/12…". Closing the AH stops it; what was stored stays.
 - If the received listings don't cover what the plans need and the results aren't full,
   ask for more once (`RequestMoreCommoditySearchResults`) before moving on.
@@ -114,9 +115,15 @@ cheapest wins at every level including the product.
   becomes a single buy step for it ("Buy 152 Double-stitched Woolen Shoulders"); such a plan
   is finished when that buy step is done. The Chain tab offers the product's Buy cost too
   and picks it when cheaper; the profit panel is unchanged (always the full craft chain).
-- **Work already done is kept:** items in bags/bank, mailed on, or crafted count as owned for
-  the re-solve; crafts already done are not asked for again and progress is neither lost
-  nor double-counted. Steps whose id is unchanged keep their manual ticks.
+- **Work already done is kept:** the plan is solved again only for what is left to make
+  (products already crafted are subtracted from its quantity), with the character's bags and
+  bank counted as owned (bought materials, crafted intermediates). The old steps' counted
+  crafts are used up first (as when a plan is removed), so nothing is counted twice. A plan
+  with items already mailed to, or crafted on, another character is not re-solved (those
+  items can't be seen from here); the notice says so. Manual ticks stay on steps whose id
+  and quantity are unchanged.
+- A plan is re-solved only when the cheapest decisions differ from its current steps
+  (an item bought where it used to be crafted, or the reverse).
 - **Notify** (only when something changed): one chat line per plan and a note at the top of
   the Shopping List, e.g. "Prices changed: Bolt of Woolen Cloth is now cheaper to buy
   (saves 1g 20s). Task List updated." Plans owned by other characters are named:
@@ -125,18 +132,23 @@ cheapest wins at every level including the product.
 ### 5.4 Buy next
 - At the AH, the Shopping List shows a **Buy next** button. It works down the AH section
   in list order, skipping items marked Skip this visit, items not listed, and non-commodities.
-- **One click per purchase:** after a purchase succeeds (and when the AH opens / a scrape
-  ends), the addon asks the server for the next item's quote without a click
-  (`StartCommoditiesPurchase(item, missing)`); the button then reads
-  "Buy 103 Fine Thread — 2g 10s" and one click confirms. If the quote expired or couldn't
-  be taken without a click, the click takes a fresh quote and the button asks for a second
-  click to confirm.
+- **One click per purchase.** `StartCommoditiesPurchase` (the server's quote) needs a click
+  (Warcraft Wiki: restricted, hardware event); `ConfirmCommoditiesPurchase` is not listed as
+  restricted. So a click of "Buy next: 103 Fine Thread" asks for the quote, and when
+  `COMMODITY_PRICE_UPDATED` comes back within the guard the addon confirms at once. If the
+  client blocks the confirm (`ADDON_ACTION_BLOCKED` naming it), the addon remembers that
+  (profile `confirmNeedsClick`) and from then on the button reads "Confirm 103 Fine Thread —
+  2g 10s" for a second click.
+- An item with no scrape, or one older than 1 hour, is searched first (no click needed for a
+  search); the next click quotes it.
+- After an item is bought it is skipped for the rest of the AH visit (bag counts update a
+  moment later; this stops a quick second click buying it twice). Anything still short
+  stays on the list.
 - **Quantity:** the item's whole missing count, capped at what the scrape shows listed
   (the rest stays on the list as "short").
 - **Price guard:** the quoted total is compared with the scraped cost of the same quantity
   (`Listings.costFor`). Within `priceGuardPct` → the button buys. Above → a prompt strip in
   our window: "Live 2g 60s is 24% above scraped 2g 10s — Buy anyway / Skip / Rescrape".
-  An item with no scrape (or one older than 1 hour) is searched first, then quoted.
 - **Default guard: 5%** (was 20%); configurable in Options.
 - Not enough gold for the quote → the button says so and doesn't buy.
 - `COMMODITY_PURCHASE_FAILED` → a chat line; the item is quoted again on the next click.
@@ -146,8 +158,10 @@ cheapest wins at every level including the product.
 ### 5.5 Vendor
 - At a merchant, a **"Buy all from this vendor"** button on the Shopping List: each click
   buys the next list item this merchant sells, its whole missing count in whole lots.
-- **Guard:** the merchant's live lot price vs the price the addon knew before this visit
-  (vendor records keep the previous price when a visit changes it). Above the guard →
+- **Guard:** the merchant's live lot price vs the price the addon knew for that vendor before
+  this visit (a snapshot taken when the merchant opens, before the visit is recorded); an
+  item never seen at this vendor before has nothing to compare with and is bought. Items
+  bought are skipped for the rest of the visit. Above the guard →
   prompt: Buy anyway / Skip. The per-item "Buy N" buttons use the same guard.
 
 ## 6. Left to the builder
