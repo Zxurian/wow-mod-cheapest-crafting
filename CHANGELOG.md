@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.4.3] - 2026-12-12
+- After a scrape, "Prices changed" is said once for all your plans (with the savings added up), not once per plan: adding the same recipe twice no longer repeats the note.
+
 ## [0.4.2] - 2026-12-12
 - Debug: `/cc clearah` clears all saved Auction House data — every scraped or captured price, which items aren't commodities, and whether buying needs a confirm click.
 

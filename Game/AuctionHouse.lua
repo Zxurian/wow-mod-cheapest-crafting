@@ -99,9 +99,20 @@ end
 function App:Replan()
   local report = ns.Session.replan(self.global, self:FreezeArgs())
   local lines = {}
+  -- One line for every plan together: the same item switching in several plans (the
+  -- same recipe added twice) is said once, with the savings added up.
+  local to, order, saves = {}, {}, 0
   for _, ch in ipairs(report.changed) do
+    for _, sw in ipairs(ch.switched) do
+      if to[sw.itemID] == nil then order[#order + 1] = sw.itemID end
+      to[sw.itemID] = sw.to
+    end
+    saves = saves + math.max(0, ch.saves or 0)
+  end
+  if #order > 0 then
+    table.sort(order)
     local byWay = { buy = {}, craft = {} }
-    for _, sw in ipairs(ch.switched) do table.insert(byWay[sw.to], nameOf(sw.itemID)) end
+    for _, itemID in ipairs(order) do table.insert(byWay[to[itemID]], nameOf(itemID)) end
     local parts = {}
     for _, way in ipairs({ "buy", "craft" }) do
       local names = byWay[way]
@@ -109,14 +120,15 @@ function App:Replan()
         parts[#parts + 1] = table.concat(names, ", ") .. (#names > 1 and " are" or " is") .. " now cheaper to " .. way
       end
     end
-    local saves = ""
-    if ch.saves and ch.saves > 0 then saves = " (saves " .. ns.Money.format(ch.saves) .. ")" end
-    lines[#lines + 1] = "Prices changed: " .. table.concat(parts, "; ") .. saves .. ". Task List updated."
+    local note = saves > 0 and (" (saves " .. ns.Money.format(saves) .. ")") or ""
+    lines[#lines + 1] = "Prices changed: " .. table.concat(parts, "; ") .. note .. ". Task List updated."
   end
+  local said = {}
   for _, plan in ipairs(report.elsewhere) do
     local r = self.global.recipes[plan.recipeID]
-    lines[#lines + 1] = ((r and r.name) or ("Recipe #" .. plan.recipeID))
+    local line = ((r and r.name) or ("Recipe #" .. plan.recipeID))
       .. " was not re-priced: some of its items are with other characters."
+    if not said[line] then said[line] = true; lines[#lines + 1] = line end
   end
   for _, owner in ipairs(report.others) do
     lines[#lines + 1] = owner .. "'s plans were not re-priced — scrape on " .. owner .. "."

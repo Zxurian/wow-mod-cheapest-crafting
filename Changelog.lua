@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.4.3",
+    date = "2026-12-12",
+    lines = {
+      "After a scrape, \"Prices changed\" is said once for all your plans (with the savings added up), not once per plan: adding the same recipe twice no longer repeats the note.",
+    },
+  },
+  {
     version = "0.4.2",
     date = "2026-12-12",
     lines = {

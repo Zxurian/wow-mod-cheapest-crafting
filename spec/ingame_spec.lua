@@ -442,6 +442,21 @@ describe("in game (fake client)", function()
       assert.is_true(has(t, "Buy 3 Bolt of Woolen Cloth"), t); assert.is_false(has(t, "Craft 3 Bolt"), t)
     end)
 
+    it("says once what changed across several plans, savings added up", function()
+      local w = chainWorld()
+      addToTasks(w); addToTasks(w)                      -- the same recipe twice: two plans
+      w.ah.listings = { [WOOL] = listing(50), [THREAD] = listing(100), [BOLT] = listing(100),
+                        [SHOULDERS] = listing(3000, 5) }
+      w:openAH()
+      scrape(w)
+      local n = 0
+      for _, line in ipairs(w.chat) do if has(line, "Prices changed") then n = n + 1 end end
+      assert.equal(1, n)
+      assert.is_true(chatHas(w, "Prices changed: Bolt of Woolen Cloth is now cheaper to buy (saves 3s). Task List updated."))
+      local _, notes = frameText(w):gsub("Prices changed", "")
+      assert.equal(1, notes)
+    end)
+
     it("says nothing changed when the plan stays as it is", function()
       local w = ahWorld()
       scrape(w)
