@@ -27,9 +27,10 @@ local function itemRow(c, row, note, index, grey)
     c:Text(CONTENT_WIDTH - 100, y + 2, 96, Kit.Money(row.cost), { justify = "RIGHT", font = GameFontHighlight })
   end
   -- At a merchant who sells it: buy what is missing in one click.
-  if not grey and row.toBuy > 0 and App.merchantItems and App.merchantItems[row.itemID] then
+  if not grey and row.toBuy > 0 and App.merchantItems and App.merchantItems[row.itemID]
+      and not App.merchantSkip[row.itemID] then
     local b = c:Button(CONTENT_WIDTH - 210, y + 4, 96, 22, "Buy " .. row.toBuy, function()
-      App:BuyFromMerchant(row.itemID, row.toBuy)
+      App:GuardedMerchantBuy(row.itemID, row.toBuy)
     end)
     b.ccBuyItem = row.itemID
   end
@@ -111,11 +112,35 @@ local function auctionBar(c)
   end
 end
 
+-- At a merchant who sells list items: "Buy all from this vendor" (one item a click)
+-- and the price guard's prompt.
+local function merchantBar(c)
+  if not App.merchantItems then return end
+  local rows = App:MerchantRows()
+  local p = App.merchantPrompt
+  if #rows == 0 and not p and next(App.merchantSkip) == nil then return end
+  c.y = c.y + 6
+  local label = #rows > 0 and ("Buy all from this vendor (" .. #rows .. ")") or "Bought everything here"
+  local b = c:Button(8, c.y, 220, 22, label, function() App:BuyAllNext() end)
+  if #rows == 0 or p then b:Disable() end
+  c.y = c.y + 28
+  if p then
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.ORANGE .. Kit.ItemName(p.itemID) .. " costs " .. ns.Money.format(p.price)
+      .. " here now, " .. (p.overPct or 0) .. "% above the " .. ns.Money.format(p.known) .. " seen before|r",
+      { font = GameFontHighlight })
+    c.y = c.y + 18
+    c:Button(8, c.y, 110, 22, "Buy anyway", function() App:MerchantAnswer("buy") end)
+    c:Button(122, c.y, 80, 22, "Skip", function() App:MerchantAnswer("skip") end)
+    c.y = c.y + 28
+  end
+end
+
 function ShoppingWindow:render(c, win)
   local list = App:Compute().list
   local empty = #list.ah + #list.vendor + #list.done == 0
   win:SetHeader(nil, "Shopping List" .. (empty and "" or (Kit.GREY .. "  (" .. list.label .. ")|r")))
   auctionBar(c)
+  merchantBar(c)
 
   if empty then
     c.y = c.y + 8

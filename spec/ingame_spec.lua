@@ -291,6 +291,62 @@ describe("in game (fake client)", function()
                     { itemID = THREAD, count = 5 } }, w.bought)
     end)
 
+    local function bobBoth(w, threadPrice)
+      w.merchant = { name = "Vendor Bob", faction = "Alliance", items = {
+        { itemID = THREAD, info = { name = "Fine Thread", price = threadPrice or 100, stackCount = 1, numAvailable = -1,
+                                    hasExtendedCost = false, isPurchasable = true } },
+        { itemID = WOOL, info = { name = "Wool Cloth", price = 50, stackCount = 1, numAvailable = -1,
+                                  hasExtendedCost = false, isPurchasable = true } } } }
+    end
+    local function revisit(threadPrice)
+      local first = chainWorld()
+      bobBoth(first); first:fire("MERCHANT_SHOW"); first:runTimers()
+      first:fire("MERCHANT_CLOSED"); first:runTimers()
+      addToTasks(first)
+      bobBoth(first, threadPrice)
+      first:fire("MERCHANT_SHOW"); first:runTimers()
+      return first
+    end
+
+    it("each click of Buy all buys the next item the vendor sells", function()
+      local w = revisit()
+      local b = Mock.findButton(frame(w), "Buy all from this vendor (2)")
+      assert.is_table(b, frameText(w))
+      b:Click(); w:runTimers()
+      assert.same({ { itemID = THREAD, count = 2 } }, w.bought)
+      Mock.findButton(frame(w), "Buy all from this vendor (1)"):Click(); w:runTimers()
+      assert.same({ { itemID = THREAD, count = 2 }, { itemID = WOOL, count = 9 } }, w.bought)
+      local done = Mock.findButton(frame(w), "Bought everything here")
+      assert.is_table(done); assert.is_false(done:IsEnabled())
+    end)
+
+    it("asks when the vendor's price went up", function()
+      local w = revisit(120)
+      Mock.findButton(frame(w), "Buy all from this vendor"):Click(); w:runTimers()   -- Wool: price unchanged
+      Mock.findButton(frame(w), "Buy all from this vendor"):Click(); w:runTimers()   -- Thread: 100 -> 120
+      assert.same({ { itemID = WOOL, count = 9 } }, w.bought)
+      assert.is_true(has(frameText(w), "Fine Thread costs 1s 20c here now, 20% above the 1s seen before"), frameText(w))
+      Mock.findButton(frame(w), "Buy anyway"):Click(); w:runTimers()
+      assert.same({ { itemID = WOOL, count = 9 }, { itemID = THREAD, count = 2 } }, w.bought)
+    end)
+
+    it("the per-item Buy button uses the guard too", function()
+      local w = revisit(120)
+      Mock.findAll(frame(w), function(o) return o.ccBuyItem == THREAD end)[1]:Click(); w:runTimers()
+      assert.same({}, w.bought)
+      Mock.findButton(frame(w), "Skip"):Click(); w:runTimers()
+      assert.same({}, w.bought)
+      assert.is_nil(Mock.findAll(frame(w), function(o) return o.ccBuyItem == THREAD end)[1])
+    end)
+
+    it("does not buy the same item twice on a quick second click", function()
+      local w = revisit()
+      Mock.findAll(frame(w), function(o) return o.ccBuyItem == THREAD end)[1]:Click(); w:runTimers()
+      assert.is_nil(Mock.findAll(frame(w), function(o) return o.ccBuyItem == THREAD end)[1])
+      Mock.findButton(frame(w), "Buy all from this vendor (1)"):Click(); w:runTimers()
+      assert.same({ { itemID = THREAD, count = 2 }, { itemID = WOOL, count = 9 } }, w.bought)
+    end)
+
     it("does not open for a merchant who sells nothing on the list", function()
       local w = newWorld():login()
       bob(w); w:fire("MERCHANT_SHOW"); w:runTimers()
