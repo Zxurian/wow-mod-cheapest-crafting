@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.4.4",
+    date = "2026-12-12",
+    lines = {
+      "Chain: a line you already have in full, and the lines under it, no longer highlight Buy or Craft (no gold box, no green): you are doing neither. Both costs stay visible in grey and can still be clicked.",
+    },
+  },
+  {
     version = "0.4.3",
     date = "2026-12-12",
     lines = {

@@ -194,6 +194,29 @@ describe("in game (fake client)", function()
       assert.is_false(has(t, "(have)|r"), t)
     end)
 
+    it("lines you already have in full, and lines under them, highlight neither Buy nor Craft", function()
+      local w = newWorld():login()
+      w.bags[BOLT] = 3; w.bags[THREAD] = 2           -- everything one pair of shoulders needs
+      w:openProfession(tailoring()); w:selectRecipe(3848)
+      for _, path in ipairs({ "4314/2997", "4314/2997/2592", "4314/2321" }) do
+        for _, kind in ipairs({ "buy", "craft" }) do
+          local cell = choiceCell(w, path, kind)
+          if cell then
+            assert.is_false(cell.ccSelected, path .. " " .. kind .. " has the gold box")
+            assert.is_false(cell.ccCheaper, path .. " " .. kind .. " is green")
+          end
+        end
+      end
+      assert.is_true(choiceCell(w, "4314", "craft").ccSelected)   -- the product is still made
+    end)
+
+    it("a line you have only part of keeps its highlight", function()
+      local w = newWorld():login()
+      w.bags[BOLT] = 2
+      w:openProfession(tailoring()); w:selectRecipe(3848)
+      assert.is_true(choiceCell(w, "4314/2997", "craft").ccSelected)
+    end)
+
     it("clicking a Buy or Craft cost chooses it", function()
       local w = chainWorld()
       choiceCell(w, "4314/2997", "buy"):Click(); w:runTimers()

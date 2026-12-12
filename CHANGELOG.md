@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.4.4] - 2026-12-12
+- Chain: a line you already have in full, and the lines under it, no longer highlight Buy or Craft (no gold box, no green): you are doing neither. Both costs stay visible in grey and can still be clicked.
+
 ## [0.4.3] - 2026-12-12
 - After a scrape, "Prices changed" is said once for all your plans (with the savings added up), not once per plan: adding the same recipe twice no longer repeats the note.
 

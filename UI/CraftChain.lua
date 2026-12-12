@@ -75,6 +75,7 @@ function CraftChain:costCell(c, y, row, kind, cost, opts)
       Window:redraw()
     end, tip, "RIGHT")
     b.ccChoicePath, b.ccChoice = row.path, kind
+    b.ccSelected, b.ccCheaper = opts.selected and true or false, opts.cheaper and true or false
   else
     c:Text(col.x, y + 2, col.w, text, { justify = "RIGHT" })
   end
@@ -103,6 +104,7 @@ function CraftChain:drawRow(c, row, byPath, index)
   c:Text(x, y + 2, COL.name.x + COL.name.w - x, name)
 
   local need = tostring(node.needed)
+  local haveAll = false   -- everything this line needs is already owned
   if row.unneeded or covered then
     need = Kit.GREY .. "not needed|r"   -- a line above is bought, or covered by owned items
   else
@@ -114,6 +116,7 @@ function CraftChain:drawRow(c, row, byPath, index)
       self.unclaimed[node.itemID] = (self.unclaimed[node.itemID] or 0) - owned
     end
     if owned > 0 then need = need .. Kit.GREY .. " (have " .. owned .. ")|r" end
+    haveAll = not isRoot and owned >= node.needed
   end
   c:Text(COL.need.x, y + 2, COL.need.w, need, { justify = "RIGHT" })
 
@@ -123,7 +126,10 @@ function CraftChain:drawRow(c, row, byPath, index)
   -- The product line too: buying it outright wins when that is cheaper.
   local choosable = craftable or (isRoot and node.buyCost ~= nil)
   local choice = node.choice
-  if row.unneeded then choice = nil end   -- no gold box on lines that aren't used
+  -- Lines you aren't buying or crafting (owned in full, or under such a line or a bought
+  -- one): no gold box and no green, the costs are only for reference.
+  local idle = row.unneeded or covered or haveAll
+  if idle then choice, cheaper = nil, nil end
   self:costCell(c, y, row, "buy", node.buyCost, {
     cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable,
     approx = self.approx and self.approx(node.itemID, node.needed) })
