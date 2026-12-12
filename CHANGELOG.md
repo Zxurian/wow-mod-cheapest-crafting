@@ -3,6 +3,16 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.4.0] - 2026-12-12
+- Auction House: **Scrape Shopping List** (beside the Shopping List button on the Auction House, and at the top of the Shopping List there) searches every item of your plans — materials, crafted reagents and the products — one at a time, and the Shopping List shows "Actual Prices". Your own auctions are left out.
+- After a scrape, your plans are worked out again with the new prices: wherever buying is now cheaper than crafting (or the other way round), the Task List switches, and a chat line and a note on the Shopping List say what changed and what it saves. Work already done is kept. Plans with items already on another character, and other characters' plans, are left as they are (the note says so).
+- The finished item can be bought too: when buying it outright is cheaper than crafting it, the plan becomes "Buy N …" (the Chain tab offers Buy on the product line; profit still shows the full crafting chain).
+- Searches you run yourself at the Auction House are kept as prices for items your recipes use.
+- A recent scrape beats the 3rd-party price source (TSM, …) for an hour: real listings win. A scrape that found none listed means no Auction House price.
+- **Buy next** on the Shopping List at the Auction House: each click buys the next item's missing count from the cheapest listings. If the price is more than the price guard above what was scraped, it asks first: Buy anyway / Skip / Rescrape. Items not listed at all are skipped; items that aren't commodities are listed as "Buy by hand". If the game won't let the addon confirm a purchase by itself, the button asks for a second click to confirm.
+- Price guard default is now 5%.
+- At a merchant: **Buy all from this vendor** buys the next list item they sell with each click; it and the per-item Buy buttons ask first when the vendor's price went up by more than the price guard since your last visit.
+
 ## [0.3.2] - 2026-12-12
 - Chain: bought lines show what you already have ("4 (have 4)"), and reagents of items you already own read "not needed" instead of "(have)".
 

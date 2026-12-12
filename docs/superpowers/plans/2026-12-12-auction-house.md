@@ -13,6 +13,25 @@ guard.
 `spec/wowmock.lua` grows a strict fake `C_AuctionHouse`; `spec/ingame_spec.lua` drives each
 feature end to end.
 
+## Status: done (2026-12-12, released as 0.4.0)
+
+All tasks implemented TDD inline; one whole-branch review (fresh reviewer) found 0 critical,
+4 important and 8 minor issues — the 4 important and 3 minors (own listings, empty scrape vs
+TSM, merchant skip check) were fixed with tests. Changes from the plan: a scrape under an hour
+old beats the 3rd-party adapter (otherwise a scrape could never switch buy/craft with TSM
+installed); the answer timeout for prices/purchases is 15 s; a re-solve that switches the
+product to Buy keeps the plan's full quantity.
+
+**Not yet confirmed in game:** `StartCommoditiesPurchase` / `ConfirmCommoditiesPurchase` and
+their events on WoW: Forever (only search was probed); whether confirming outside a click is
+allowed (the fallback is a confirm click); `containsOwnerItem` rows; the throttle events.
+
+**Deferred minors:** the AH-frame Scrape button isn't greyed while scraping, and a scrape or
+re-solve can run while a price prompt is open; items that never answered and a scrape cut
+short by closing the AH aren't reported; passive capture stores only the first page of
+results; reopening a merchant within 0.5 s can skip the vendor price snapshot; the fake client
+doesn't model result pages or searches answering after the AH closes.
+
 **Tech Stack:** Lua 5.1, busted (`make test`), Ace3 (embedded), WoW: Forever Mainline API
 (interface 16001).
 
