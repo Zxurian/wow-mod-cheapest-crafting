@@ -1,11 +1,12 @@
 -- Task list: generation from a solved plan, merging plans, progress and readiness.
 -- Pure Lua: no WoW API calls.
 --
---   step = { id, kind ("buy"|"mail"|"craft"|"await"), char, itemID, recipeID, quantity, crafts,
+--   step = { id, kind ("buy"|"mail"|"craft"|"await"), char, itemID, recipeID, quantity, crafts, inputs,
 --            perCraft, from, to, depth, phase, plans = { planID, ... }, after = { stepID, ... },
 --            uses = { [recipeID] = perCraft }|nil }
 --   quantity: items (for crafts, the items needed; crafts * perCraft can be more).
 --   after: steps that must be done first (the items aren't there before).
+--   inputs (craft steps): { [itemID] = per craft }, for the shortage check.
 --   uses (buy steps): the buyer's own crafts that consume the item, so progress
 --   counts consumed items and a buy step doesn't un-tick once its items are used.
 --   ids (stable, so manual ticks survive):
@@ -130,8 +131,11 @@ function Tasks.generate(planned, ctx)
       if not guildies[crafter] then
         local craft = add("craft:" .. crafter .. ":" .. node.recipeID,
                           { kind = "craft", char = crafter, recipeID = node.recipeID, itemID = item,
-                            perCraft = (node.toMake + (node.leftover or 0)) / node.crafts },
+                            perCraft = (node.toMake + (node.leftover or 0)) / node.crafts, inputs = {} },
                           node.toMake, node.crafts, node.depth, PHASE_CRAFT, planID, inputs)
+        if not next(craft.inputs) then
+          for _, c in ipairs(node.children or {}) do craft.inputs[c.itemID] = c.needed / node.crafts end
+        end
         made = { craft.id }
       else
         made = inputs   -- a guildie crafts once the inputs reach them
@@ -158,9 +162,11 @@ local function copyStep(s)
   for k, v in pairs(s) do c[k] = v end
   c.plans = union({}, s.plans)
   c.after = union({}, s.after)
-  if s.uses then
-    c.uses = {}
-    for k, v in pairs(s.uses) do c.uses[k] = v end
+  for _, k in ipairs({ "uses", "inputs" }) do
+    if s[k] then
+      c[k] = {}
+      for id, v in pairs(s[k]) do c[k][id] = v end
+    end
   end
   return c
 end
@@ -292,6 +298,30 @@ function Tasks.ready(step, byId, obs, overrides, latched)
     if before and not Tasks.isDone(before, obs, overrides, latched) then waiting[#waiting + 1] = before end
   end
   return #waiting == 0, waiting
+end
+
+-- Open crafts whose materials were gathered (ready) but are no longer all in the
+-- crafter's bags. Steps saved without inputs are skipped. Returns
+-- { { step, itemID, remaining (crafts left), have, need }, ... } in step order.
+function Tasks.shortages(steps, byId, obs, overrides, latched)
+  local out = {}
+  for _, s in ipairs(steps) do
+    if s.kind == "craft" and s.inputs and not Tasks.isDone(s, obs, overrides, latched)
+      and Tasks.ready(s, byId, obs, overrides, latched) then
+      local remaining = math.max(0, (s.crafts or 0) - get(obs.crafted, s.char, s.recipeID))
+      local items = {}
+      for itemID in pairs(s.inputs) do items[#items + 1] = itemID end
+      table.sort(items)
+      for _, itemID in ipairs(items) do
+        local need = math.ceil(remaining * s.inputs[itemID] - 1e-9)
+        local have = get(obs.counts, s.char, itemID)
+        if have < need then
+          out[#out + 1] = { step = s, itemID = itemID, remaining = remaining, have = have, need = need }
+        end
+      end
+    end
+  end
+  return out
 end
 
 function Tasks.index(steps)

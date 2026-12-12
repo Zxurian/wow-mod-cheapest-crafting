@@ -126,7 +126,7 @@ end
 
 -- a = { global, charKey, faction, inventory, adapter, now }
 -- Plans saved by older versions get their tasks worked out here, once.
--- Returns { ctx, ps, list, steps, byId, obs, pending }.
+-- Returns { ctx, ps, list, steps, byId, obs, pending, latched, shortages }.
 function Session.compute(a)
   local global = a.global
   local ctx = Session.context(global, a.charKey)
@@ -141,8 +141,10 @@ function Session.compute(a)
   ns.Tasks.latch(steps, obs, global.overrides, global.latched)
   local list = shopping(steps, obs, ps, a.now())
   local pending = ns.Tasks.pendingFor(steps, obs, global.overrides, a.charKey, global.latched)
-  return { ctx = ctx, ps = ps, list = list, steps = steps, byId = ns.Tasks.index(steps), obs = obs,
-           pending = pending, latched = global.latched }
+  local byId = ns.Tasks.index(steps)
+  return { ctx = ctx, ps = ps, list = list, steps = steps, byId = byId, obs = obs,
+           pending = pending, latched = global.latched,
+           shortages = ns.Tasks.shortages(steps, byId, obs, global.overrides, global.latched) }
 end
 
 -- The Cheapest Build List: every bought item with what is owned, what is left to buy

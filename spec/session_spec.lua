@@ -80,6 +80,19 @@ describe("Session", function()
     assert.same({}, g.latched)
   end)
 
+  it("compute lists shortages for open crafts whose materials went missing", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.chars["Main-R"] = g.chars["Main-R"] or {}
+    g.chars["Main-R"].counts = { [2589] = 4, [2320] = 1 }
+    local s = ns.Session.compute(args())
+    assert.same({}, s.shortages)
+    g.chars["Main-R"].counts = { [2589] = 1, [2320] = 1 }
+    s = ns.Session.compute(args())
+    assert.equal(1, #s.shortages)
+    assert.same({ 2589, 2, 1, 4 }, { s.shortages[1].itemID, s.shortages[1].remaining, s.shortages[1].have,
+                                     s.shortages[1].need })
+  end)
+
   it("compute with no plans is empty", function()
     local s = ns.Session.compute(args())
     assert.equal(0, #s.steps); assert.equal(0, s.pending); assert.equal(0, s.list.ahTotal)

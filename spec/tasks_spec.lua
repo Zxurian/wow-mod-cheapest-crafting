@@ -270,3 +270,48 @@ describe("Tasks columns and latch", function()
     assert.equal(1, ns.Tasks.pendingFor({ buy, craft }, {}, {}, "Main-R", { [buy.id] = true }))
   end)
 end)
+
+describe("Tasks shortages", function()
+  local buyBolts = { id = "buy:Main-R:2996", kind = "buy", char = "Main-R", itemID = 2996, quantity = 10 }
+  local capes = { id = "craft:Main-R:3840", kind = "craft", char = "Main-R", recipeID = 3840, itemID = 4307,
+                  quantity = 5, crafts = 5, perCraft = 1, inputs = { [2996] = 2 }, after = { buyBolts.id } }
+  local byId = ns.Tasks.index({ buyBolts, capes })
+  local function obs(crafted, bolts)
+    return { counts = { ["Main-R"] = { [2996] = bolts } }, crafted = { ["Main-R"] = { [3840] = crafted } } }
+  end
+
+  it("generate records each craft's inputs per craft", function()
+    local w = F.world()
+    local store = ns.Plans.newStore()
+    ns.Plans.add(store, 3840, 1, {}, {}, "Main-R", 0)
+    local steps = ns.Tasks.generate(ns.Planner.solveAll(store, w.db, w.ctx, w.ps, {}), w.ctx)
+    assert.same({ [2996] = 2, [2320] = 1 }, find(steps, "craft:Main-R:3840").inputs)
+    assert.same({ [2589] = 2 }, find(steps, "craft:Main-R:2963").inputs)
+  end)
+
+  it("warns when bags hold less than the remaining crafts need", function()
+    local latched = { [buyBolts.id] = true }
+    local out = ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 2), {}, latched)
+    assert.equal(1, #out)
+    assert.equal(capes, out[1].step)
+    assert.same({ 2996, 2, 2, 4 }, { out[1].itemID, out[1].remaining, out[1].have, out[1].need })
+  end)
+
+  it("no warning when the bags hold enough", function()
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 4), {}, { [buyBolts.id] = true }))
+  end)
+
+  it("no warning before the materials were gathered", function()
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(0, 2), {}, {}))
+  end)
+
+  it("no warning once every craft is made", function()
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(5, 0), {}, { [buyBolts.id] = true }))
+  end)
+
+  it("no warning for steps saved without inputs", function()
+    local old = { id = "craft:Main-R:3840", kind = "craft", char = "Main-R", recipeID = 3840, itemID = 4307,
+                  quantity = 5, crafts = 5, after = {} }
+    assert.same({}, ns.Tasks.shortages({ old }, ns.Tasks.index({ old }), obs(3, 0), {}, {}))
+  end)
+end)
