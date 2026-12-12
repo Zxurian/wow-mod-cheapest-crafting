@@ -10,9 +10,14 @@ ns.PriceService = PriceService
 --            { price, lot, vendor, zone, faction, stock, seenAt }),
 --          scrapes = { [itemID] = { scannedAt, listings = { { unitPrice, quantity }, ... } } },
 --          adapter = function(itemID) -> copper|nil  (3rd-party source, optional),
---          now = function() -> seconds }
+--          now = function() -> seconds,
+--          freshFor = seconds (PriceService.FRESH): a scrape this recent beats the adapter }
+-- A scrape counts as exact, current prices for 15 minutes (prices shown without "~").
+PriceService.FRESH = 900
+
 function PriceService.new(opts)
   local self = setmetatable({}, PriceService)
+  self.freshFor = opts.freshFor or PriceService.FRESH
   self.vendor = opts.vendor or {}
   self.scrapes = opts.scrapes or {}
   self.adapter = opts.adapter
@@ -24,9 +29,32 @@ function PriceService:scrape(itemID)
   return self.scrapes[itemID]
 end
 
+-- Whether itemID was scraped recently enough to beat a 3rd-party estimate: real
+-- listings seen at the AH just now are better than any market average, and a recent
+-- scrape that found none listed means it can't be bought there now (no AH price).
+function PriceService:freshScrape(itemID)
+  local rec = self.scrapes[itemID]
+  return rec ~= nil and rec.listings ~= nil and rec.scannedAt ~= nil
+    and self.now() - rec.scannedAt <= self.freshFor
+end
+
+-- Whether buying qty from the AH is priced from exact listings: a fresh scrape that
+-- lists at least qty.
+function PriceService:exactAH(itemID, qty)
+  if not self:freshScrape(itemID) then return false end
+  local _, filled = ns.Listings.costFor(self.scrapes[itemID].listings, qty)
+  return filled >= qty
+end
+
+-- Whether the price of buying qty is an AH price that isn't exact (shown with "~").
+function PriceService:approxBuy(itemID, qty)
+  local cost, where = self:buyCost(itemID, qty)
+  return cost ~= nil and where == "ah" and not self:exactAH(itemID, qty)
+end
+
 -- Returns copper|nil, source ("adapter"|"scrape"|nil), ageSeconds|nil.
 function PriceService:ahUnit(itemID)
-  if self.adapter then
+  if self.adapter and not self:freshScrape(itemID) then
     local v = self.adapter(itemID)
     if v ~= nil then return v, "adapter", nil end
   end
@@ -70,12 +98,12 @@ function PriceService:buyUnit(itemID)
   return nil, nil
 end
 
--- Cost of buying qty from the AH. The adapter (a 3rd-party market value) prices
--- per unit; otherwise the scraped listings are walked cheapest-first, so a single
+-- Cost of buying qty from the AH. Unless the item was scraped recently, the adapter
+-- (a 3rd-party market value) prices per unit; otherwise the scraped listings are walked cheapest-first, so a single
 -- cheap listing can't make a bulk buy look cheap. Units beyond the listed supply
 -- are priced at the highest listed price. Returns copper|nil.
 function PriceService:ahCost(itemID, qty)
-  if self.adapter then
+  if self.adapter and not self:freshScrape(itemID) then
     local v = self.adapter(itemID)
     if v ~= nil then return v * qty end
   end

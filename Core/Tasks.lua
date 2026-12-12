@@ -1,11 +1,12 @@
 -- Task list: generation from a solved plan, merging plans, progress and readiness.
 -- Pure Lua: no WoW API calls.
 --
---   step = { id, kind ("buy"|"mail"|"craft"|"await"), char, itemID, recipeID, quantity, crafts,
+--   step = { id, kind ("buy"|"mail"|"craft"|"await"), char, itemID, recipeID, quantity, crafts, inputs,
 --            perCraft, from, to, depth, phase, plans = { planID, ... }, after = { stepID, ... },
 --            uses = { [recipeID] = perCraft }|nil }
 --   quantity: items (for crafts, the items needed; crafts * perCraft can be more).
 --   after: steps that must be done first (the items aren't there before).
+--   inputs (craft steps): { [itemID] = per craft }, for the shortage check.
 --   uses (buy steps): the buyer's own crafts that consume the item, so progress
 --   counts consumed items and a buy step doesn't un-tick once its items are used.
 --   ids (stable, so manual ticks survive):
@@ -130,8 +131,11 @@ function Tasks.generate(planned, ctx)
       if not guildies[crafter] then
         local craft = add("craft:" .. crafter .. ":" .. node.recipeID,
                           { kind = "craft", char = crafter, recipeID = node.recipeID, itemID = item,
-                            perCraft = (node.toMake + (node.leftover or 0)) / node.crafts },
+                            perCraft = (node.toMake + (node.leftover or 0)) / node.crafts, inputs = {} },
                           node.toMake, node.crafts, node.depth, PHASE_CRAFT, planID, inputs)
+        if not next(craft.inputs) then
+          for _, c in ipairs(node.children or {}) do craft.inputs[c.itemID] = c.needed / node.crafts end
+        end
         made = { craft.id }
       else
         made = inputs   -- a guildie crafts once the inputs reach them
@@ -158,9 +162,11 @@ local function copyStep(s)
   for k, v in pairs(s) do c[k] = v end
   c.plans = union({}, s.plans)
   c.after = union({}, s.after)
-  if s.uses then
-    c.uses = {}
-    for k, v in pairs(s.uses) do c.uses[k] = v end
+  for _, k in ipairs({ "uses", "inputs" }) do
+    if s[k] then
+      c[k] = {}
+      for id, v in pairs(s[k]) do c[k][id] = v end
+    end
   end
   return c
 end
@@ -241,21 +247,116 @@ function Tasks.toBuy(step, obs)
   return math.max(0, step.quantity - have - Tasks.inBank(step, obs))
 end
 
-function Tasks.isDone(step, obs, overrides)
+-- latched = { [stepID] = true }: steps met once stay ticked (crafting uses up their
+-- items). A manual tick or untick (overrides) wins over both.
+function Tasks.isDone(step, obs, overrides, latched)
   if overrides and overrides[step.id] ~= nil then return overrides[step.id] end
+  if latched and latched[step.id] then return true end
   local _, done = Tasks.progress(step, obs)
   return done
 end
 
+-- Latches every step met now (not ticked by hand).
+function Tasks.latch(steps, obs, overrides, latched)
+  for _, s in ipairs(steps) do
+    if not (overrides and overrides[s.id] ~= nil) and not latched[s.id] and select(2, Tasks.progress(s, obs)) then
+      latched[s.id] = true
+    end
+  end
+  return latched
+end
+
+-- The Task List columns for a step: required (its quantity), onHand (its character's
+-- bags), bank (its character's bank), alts (every other character's bags + bank) and
+-- altsBy = { { char, bags, bank }, ... } by name, characters holding some only.
+function Tasks.columns(step, obs)
+  obs = obs or {}
+  local item, me = step.itemID, step.char
+  local out = { required = step.quantity, onHand = get(obs.counts, me, item), bank = get(obs.bank, me, item),
+                alts = 0, altsBy = {} }
+  local chars = {}
+  for _, t in ipairs({ obs.counts or {}, obs.bank or {} }) do
+    for char in pairs(t) do if char ~= me then chars[char] = true end end
+  end
+  for char in pairs(chars) do
+    local bags, bank = get(obs.counts, char, item), get(obs.bank, char, item)
+    if bags + bank > 0 then
+      out.altsBy[#out.altsBy + 1] = { char = char, bags = bags, bank = bank }
+      out.alts = out.alts + bags + bank
+    end
+  end
+  table.sort(out.altsBy, function(a, b) return a.char < b.char end)
+  return out
+end
+
 -- Whether every step this one waits on is done. byId = { [id] = step }.
 -- Returns ready, { step not done yet, ... }.
-function Tasks.ready(step, byId, obs, overrides)
+function Tasks.ready(step, byId, obs, overrides, latched)
   local waiting = {}
   for _, id in ipairs(step.after or {}) do
     local before = byId[id]
-    if before and not Tasks.isDone(before, obs, overrides) then waiting[#waiting + 1] = before end
+    if before and not Tasks.isDone(before, obs, overrides, latched) then waiting[#waiting + 1] = before end
   end
   return #waiting == 0, waiting
+end
+
+-- An open craft step's inputs against its crafter's bags:
+-- { { itemID, remaining (crafts left), have, need }, ... } by itemID, whether all are
+-- there, and the crafts left.
+local function stockOf(s, obs)
+  local remaining = math.max(0, (s.crafts or 0) - get(obs.crafted, s.char, s.recipeID))
+  local items, rows, full = {}, {}, true
+  for itemID in pairs(s.inputs) do items[#items + 1] = itemID end
+  table.sort(items)
+  for _, itemID in ipairs(items) do
+    local need = math.ceil(remaining * s.inputs[itemID] - 1e-9)
+    local have = get(obs.counts, s.char, itemID)
+    if have < need then full = false end
+    rows[#rows + 1] = { itemID = itemID, remaining = remaining, have = have, need = need }
+  end
+  return rows, full, remaining
+end
+
+-- For a work order's Craft button: rows, whether the bags hold everything, crafts left.
+-- A step saved without inputs returns nil.
+function Tasks.bagStock(step, obs)
+  if step.kind ~= "craft" or step.inputs == nil then return nil end
+  return stockOf(step, obs)
+end
+
+local function openCraft(s, obs, overrides, latched)
+  return s.kind == "craft" and s.inputs ~= nil and not Tasks.isDone(s, obs, overrides, latched)
+end
+
+-- stocked = { [stepID] = true }: open crafts whose crafter's bags have held everything
+-- their remaining crafts need at least once (a crafter's snapshot from before the mail
+-- was taken, or materials still in the bank, are not a shortage).
+function Tasks.stock(steps, obs, overrides, latched, stocked)
+  for _, s in ipairs(steps) do
+    if not stocked[s.id] and openCraft(s, obs, overrides, latched) and select(2, stockOf(s, obs)) then
+      stocked[s.id] = true
+    end
+  end
+  return stocked
+end
+
+-- Open, stocked crafts whose materials are no longer all in the crafter's bags. Steps
+-- saved without inputs are skipped. Returns { { step, itemID, remaining, have, need }, ... }
+-- in step order.
+function Tasks.shortages(steps, byId, obs, overrides, latched, stocked)
+  local out = {}
+  for _, s in ipairs(steps) do
+    if stocked and stocked[s.id] and openCraft(s, obs, overrides, latched)
+      and Tasks.ready(s, byId, obs, overrides, latched) then
+      for _, row in ipairs((stockOf(s, obs))) do
+        if row.have < row.need then
+          row.step = s
+          out[#out + 1] = row
+        end
+      end
+    end
+  end
+  return out
 end
 
 function Tasks.index(steps)
@@ -264,10 +365,10 @@ function Tasks.index(steps)
   return byId
 end
 
-function Tasks.pendingFor(steps, obs, overrides, char)
+function Tasks.pendingFor(steps, obs, overrides, char, latched)
   local n = 0
   for _, s in ipairs(steps) do
-    if s.char == char and not Tasks.isDone(s, obs, overrides) then n = n + 1 end
+    if s.char == char and not Tasks.isDone(s, obs, overrides, latched) then n = n + 1 end
   end
   return n
 end

@@ -54,7 +54,8 @@ function App:OnSlash(input)
   if fn then
     fn()
   else
-    self:Say("/cc — task list; /cc list — shopping list; /cc chain; /cc options; /cc changelog")
+    self:Say("/cc — task list; /cc list — shopping list; /cc chain; /cc options; /cc changelog; "
+             .. "/cc clearah — (debug) clear all saved Auction House data")
   end
 end
 

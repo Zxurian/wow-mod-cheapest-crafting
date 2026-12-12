@@ -92,6 +92,8 @@ function Obs.resetIfIdle(global)
   if next(global.store.plans) ~= nil then return false end
   global.obs = Obs.new()
   global.overrides = {}
+  global.latched = {}
+  global.stocked = {}
   return true
 end
 

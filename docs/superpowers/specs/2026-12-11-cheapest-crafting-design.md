@@ -60,8 +60,9 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 ### 5.1 Cheapest Crafting window (Chain tab)
 - One window with three tabs: **Chain**, **Task List**, **Shopping List** (0.3.0; replaced the separate Task List and Shopping List windows). It opens beside the native professions window on the Chain tab (clear of any tabs on that window's right edge) and closes with it when it opened with it. It can also be opened on its own (minimap button, slash command), and dragged anywhere; a dragged position is kept until "Reset window position" in Options.
 - The Chain tab shows the recipe currently selected in the profession window.
-- Lines under a line that is bought, or under items already owned, read "not needed". Every line shows what is already owned ("4 (have 4)"), bought lines included.
+- Lines under a line that is bought, or under items already owned, read "not needed". Lines owned in full and "not needed" lines highlight neither Buy nor Craft (no gold box, no green; 0.4.4). Every line shows what is already owned ("4 (have 4)"), bought lines included.
 - **Reagent tree:** follows every craftable reagent down to what must be bought/gathered. Each line: item, quantity, buy cost, craft cost, crafter; the cheaper cost is green. Clicking the Buy or Craft cost chooses it for that line; the chosen one has a gold box (there is no separate "Use" column). Lines where crafting is cheaper start expanded.
+- **The product line** has a Buy cost too (0.4.0): when buying the finished item outright is cheaper than crafting it, Buy is chosen, and lines under it read "not needed". The Profit Panel still uses the full crafting chain.
 - **Multi-item slots:** cheapest acceptable item is used.
 - **Loops:** a recipe that needs its own product further down shows as "loop" and is treated as buy-only at that point.
 - **Depth limit:** 12 levels.
@@ -76,22 +77,23 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
   - Saved by crafting vs buying first-level reagents (base − full chain).
   - AH sell information for the product (price, source, age; per-unit and × quantity).
   - Profit of the full chain, with fine print under it: "after 5% AH cut".
-- **"Add to Task List"** adds this chain, with the user's buy/craft choices, as a plan. The Shopping List follows from the plans' buy steps.
+- **"Add Work Order"** (was "Add to Task List" before 0.5.0) adds this chain, with the user's buy/craft choices, as a plan. The Shopping List follows from the plans' buy steps.
 
 ### 5.2 Plans
 - Multiple plans may be active. Each plan = recipe + quantity + chosen chain (+ any per-line crafter overrides).
 - Buy and mail steps merge across plans (one AH trip, one mail per recipient). A plan can be cancelled on its own.
-- **A plan's tasks are worked out once, when it is added** (0.3.0), from the adding character's bags + bank less what older plans already count on, and saved with the plan. They are never recomputed: inventory changing as the plan is worked (items bought, crafted, mailed), another character logging in, or another recipe being selected cannot change or remove steps; only their progress changes.
+- **A plan's tasks are worked out once, when it is added** (0.3.0), from the adding character's bags + bank less what older plans already count on, and saved with the plan. They are never recomputed by inventory changing as the plan is worked (items bought, crafted, mailed), another character logging in, or another recipe being selected; only their progress changes. **The one exception is a Scrape at the Auction House** (0.4.0, §5.5): the current character's plans are then solved again with the scraped prices.
 - **When a plan's final craft is done, the plan and all its steps leave the Task List**, and the mail/crafts its steps counted are used up so they don't tick other plans.
 - Owned materials shared between plans are allocated in plan-creation order.
 - **Recipes are added to plans only from the Craft Chain window.** There is no other way to add a recipe.
-- **Per-line buy/craft choice:** each line defaults to the cheaper option, and the user can switch any line between Buy and Craft before adding. The plan stores these choices.
-- **Adding a recipe again, or another recipe with shared materials, combines into the one Task List:** each add is stored as its own plan with its own fixed tasks, and the list shows them merged (same step = one line with the quantities added up), with a **Making** section totalling each recipe (e.g. "152 Double-stitched Woolen Shoulders"; Remove removes all of it). Steps that now need more are un-ticked (hand ticks on them are cleared), and show what is missing.
+- **Per-line buy/craft choice:** each line defaults to the cheaper option, and the user can switch any line between Buy and Craft before adding. The plan stores these choices until a scrape re-solves it (then the cheapest wins everywhere).
+- **Adding a recipe again, or another recipe with shared materials, combines into the one Task List:** each add is stored as its own plan with its own fixed tasks, and the list shows them merged (same step = one line with the quantities added up), with a **Work Orders** section (called Making before 0.5.0) totalling each recipe (e.g. "152 Double-stitched Woolen Shoulders"; Remove removes all of it; **View Chain** (0.4.5) opens the Chain tab on that recipe at that quantity with the plan's Buy/Craft choices; **Craft N** (0.5.2), for work orders whose last craft is the current character's, calls C_TradeSkillUI.CraftRecipe for the crafts left in one click, enabled only with that profession open and the reagents for every craft left in the bags). Steps that now need more are un-ticked (hand ticks on them are cleared), and show what is missing.
 
 ### 5.3 Shopping List (tab)
-- A tab of the Cheapest Crafting window. Opened via a "Shopping List" button on the profession window and on the Auction House, or by slash command. The profession-window button only opens the list; it does not add recipes. View-only.
+- A tab of the Cheapest Crafting window. Opened via a "Shopping List" button on the profession window, or by slash command; at the Auction House it opens itself when there is something to buy there (0.4.1: nothing is added to the Auction House window). The profession-window button only opens the list; it does not add recipes. View-only.
 - Lists what the Task List's buy steps still need: items already bought (in bags, mailed on or used) or in the bank count as had.
-- **At a merchant** who sells something the list still needs, the window opens on the Shopping List tab and those rows get a **Buy N** button that buys what is missing (whole lots).
+- **At a merchant** who sells something the list still needs, the window opens on the Shopping List tab and those rows get a **Buy N** button that buys what is missing (whole lots), plus **Buy all from this vendor** (§5.5). Both use the price guard.
+- **At the Auction House**, the top of the tab has **Scrape Auction House** and **Buy next** (§5.5), the price guard's prompt when it stops, and a note of what the last scrape changed.
 - Sections: **Auction House**, **Vendor**, **Done**.
 - Crafted reagents never appear; their materials do.
 - Footer: vendor subtotal and AH total.
@@ -103,17 +105,21 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 ### 5.4 Pricing
 - One price service used by every window.
 - Sources: **Built-in**, **TSM**, **Auctioneer**, **Auctionator**, others as adapters. Options dropdown; default = a detected 3rd-party addon, else Built-in.
-- **Built-in AH prices** come only from (a) Shopping List scrapes and (b) passive capture of AH searches the user runs themselves. No full scans. Items with no price show "no price — scrape at AH".
+- **Built-in AH prices** come only from (a) Shopping List scrapes and (b) passive capture of AH searches the user runs themselves (commodity results, items recipes use). No full scans. Items with no price show "no price — scrape at AH". The user's own auctions are left out of both.
+- **A scrape less than 15 minutes old beats a 3rd-party source** (0.4.0; an hour in 0.4.0, 15 minutes since 0.4.1): real listings win over a market average; a recent scrape with nothing listed means no AH price.
+- **`~` marks estimates** (0.4.1): an Auction House buy price that isn't an exact price from a scrape in the last 15 minutes (no recent scrape, or fewer listed than needed) is shown with `~` in front — Chain Buy costs, the Cheapest Build List, Shopping List rows and the AH total. "Actual Prices" means no row has a `~`.
 - Each price carries its age; stale prices are visibly marked. Scraped data persists until overwritten.
 - A Shopping List scrape always provides exact per-listing data and the "Actual Prices" total, even when a 3rd-party source is selected for estimates.
 - **Vendor prices: learned only, nothing bundled** (user decision). Whenever any of the user's characters opens a merchant, the addon records each item sold: lot price, lot size, vendor name, zone, faction and limited stock if shown. Items with an extended (currency/token) cost are not recorded. The data is account-wide and updated on every visit. Items never seen at a vendor are priced from the AH only.
   - Rejected: a library (none exists for Forever: Lib-ItemDB_VendorPrices1 is from 2008 and sell-price only), ForeverDB as a dependency (a full addon overhaul, not just data), and extracting VendorScout's GPL-3.0 data (would force GPL-3.0).
 
 ### 5.5 Auction House integration
-- **"Scrape Shopping List"** button: queries each AH item on the list; stores every listing (unit price, quantity) with a timestamp.
-- **"Buy next"** button: each click buys the next chunk from the cheapest live listings. **Price guard:** if live price exceeds the scraped price by more than X% (default 20%, configurable), stop and prompt: *Buy anyway / Skip / Rescrape*.
-- Purchases automatically advance Task List buy steps and move items to Done.
-- **Vendor:** at a merchant, a "Buy all from this vendor" button buys list items sold there, one click per item, same guard. *(Already in since 0.3.1: per-item "Buy N" buttons on the Shopping List at a merchant, without the guard — see §5.3.)*
+*(0.4.0; details in `2026-12-12-auction-house-design.md`.)*
+- **"Scrape Auction House"** (on the Shopping List tab at the AH; nothing is added to the AH window): searches every item of the current character's plans — raw materials, crafted reagents and products — one commodity search at a time (the next sent when the results arrive or the AH throttle is ready; a search with no answer in 5 s is skipped), and stores every listing (unit price, quantity) with a timestamp. Items that don't stack are not searched; an item whose search answers with single items (`ITEM_SEARCH_RESULTS_UPDATED`) is not a commodity and is bought by hand. (`C_AuctionHouse.GetItemCommodityStatus` takes an item location, not an item ID — found in game in 0.4.0.)
+- **Re-solve after a scrape:** the current character's plans are solved again with the new prices; cheapest wins at every level, earlier per-line choices included, and the product itself may become a buy. Only what is left to make is solved, with bags and bank counted as owned and the old steps' observations used up. Plans with work already on another character, and other characters' plans, are left alone. A chat line and a note on the Shopping List say what switched and what it saves.
+- **"Buy next":** each click buys the next AH row's missing count (capped at what the scrape shows listed). The click asks the server for the price (`StartCommoditiesPurchase` needs a click); within the guard the purchase is confirmed at once. **Price guard:** if the server's total is more than X% (default **5%**) above the scraped cost of the same quantity, stop and prompt: *Buy anyway / Skip / Rescrape*. If the client refuses to confirm outside a click, the button asks for a confirm click from then on. Items with no scrape in the last 15 minutes are searched first; items not listed are skipped; non-commodities are listed "Buy by hand"; prices that never answer are dropped after 15 s; an expired price is asked again; a price that may belong to another purchase started meanwhile is never confirmed. Bought items are skipped for the rest of the visit.
+- Purchases advance Task List buy steps through the bag counts (commodities arrive in the bags) and move items to Done.
+- **Vendor:** at a merchant, **"Buy all from this vendor"** buys the next list item sold there per click (whole lots). Guard: the live lot price against what that vendor charged before this visit; above the guard → *Buy anyway / Skip*. The per-item Buy N buttons use the same guard.
 
 ### 5.6 Task List (tab)
 - A tab of the Cheapest Crafting window; opens on its own via slash command (`/cc`), independent of any profession window. *(Claude's call: also opens itself at the mailbox when the current character has mail steps.)*
@@ -121,8 +127,9 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - At login, if the current character has pending steps, a one-line chat message: "N tasks waiting — /cc".
 - Generated from active plans: Buy (AH/vendor), Mail X to Character, Craft on Character, Mail back, Craft final — with quantities.
 - Stored account-wide; resumes on any character. Each step knows which steps must be done first (the items aren't there before): those still waiting are dimmed; ready steps for the logged-in character are highlighted. Mail back always follows the craft that makes the items. Craft steps read "Craft 24 Copper Bar on Character" (items, no "×").
-- **Automatic ticking** by comparing what the relevant character has (bags, mail sent/received, crafted counts) against what is needed; partial progress shown (25/40). Only items on the character count: items in the bank are shown ("10 in bank") but don't tick a step. Every step has a manual tick/untick override.
-- **Buy steps say what is still missing**: "Buy 103 Fine Thread" when 152 are needed and 49 are had (bags, already mailed on or used; bank items count as had for buying and the step reads "Take N … from the bank" when only fetching is left). Any way items arrive (buying, trade, mail) updates it.
+- **Automatic ticking** by comparing what the relevant character has (bags, mail sent/received, crafted counts) against what is needed. Only items on the character count: items in the bank don't tick a step. A step met once stays ticked (crafting uses its items up); a step whose quantity grows (a new work order merges into it, or a replan) is un-ticked. Every step has a manual tick/untick override.
+- **Lines state the task's total (0.5.0)**: "Obtain 152 Fine Thread" (buy steps), "Craft 3 … on <char>"; mail and waiting lines unchanged. Columns: **Alts** (other characters' bags + bank as last seen; hover lists each), **In Bank**, **On Hand** (the line's character's bags), **Required** (the quantity).
+- **Shortage warning (0.5.0)**: once an open craft's crafter has had everything its remaining crafts need in the bags, a red line under its work order says what is short if some of it leaves ("short 2 Bolt of Woolen Cloth for the last 2 Woolen Cape (have 2, need 4)").
 - **At a mailbox**, a mail step for the current character gets a **Mail** button when all of its remaining items are in the bags: it attaches them (splitting a stack when needed) and sends them to the recipient.
 - Non-owned crafter steps: "Mail to Guildie" ticks on send; "Waiting on N from Guildie" ticks on receipt.
 
@@ -139,7 +146,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - **Professions to Include:** one checkbox per crafting profession; grey text naming which characters have it; tooltip listing them. When a character with a profession logs in (addon enabled), that profession is auto-ticked and the character is listed. *(Auto-tick happens the first time that character–profession pair is seen, so a later untick sticks.)*
 - **Non-owned crafters:** add character name + profession(s); used only when chosen per line.
 - **Price source** dropdown (auto-defaults to detected TSM/Auctioneer/etc.).
-- **Price guard %** (default 20).
+- **Price guard %** (default 5; 20 before 0.4.0).
 - Show changelog on update (default on).
 
 ### 5.9 Versioning & docs

@@ -24,12 +24,15 @@ local function itemRow(c, row, note, index, grey)
   c:Text(40, y + 2, 230, title, { font = GameFontHighlight })
   c:Text(270, y + 2, 50, (grey and Kit.GREY or "") .. qty .. (grey and "|r" or ""), { justify = "RIGHT" })
   if not grey then
-    c:Text(CONTENT_WIDTH - 100, y + 2, 96, Kit.Money(row.cost), { justify = "RIGHT", font = GameFontHighlight })
+    local cost = Kit.Money(row.cost)
+    if row.approx then cost = "~" .. cost end
+    c:Text(CONTENT_WIDTH - 100, y + 2, 96, cost, { justify = "RIGHT", font = GameFontHighlight })
   end
   -- At a merchant who sells it: buy what is missing in one click.
-  if not grey and row.toBuy > 0 and App.merchantItems and App.merchantItems[row.itemID] then
+  if not grey and row.toBuy > 0 and App.merchantItems and App.merchantItems[row.itemID]
+      and not App.merchantSkip[row.itemID] then
     local b = c:Button(CONTENT_WIDTH - 210, y + 4, 96, 22, "Buy " .. row.toBuy, function()
-      App:BuyFromMerchant(row.itemID, row.toBuy)
+      App:GuardedMerchantBuy(row.itemID, row.toBuy)
     end)
     b.ccBuyItem = row.itemID
   end
@@ -42,7 +45,8 @@ local function ahNote(row)
   if row.cost == nil then
     parts[#parts + 1] = Kit.ORANGE .. "no price — scrape at AH|r"
   else
-    parts[#parts + 1] = Kit.Money(row.unitPrice, Kit.GREY) .. Kit.GREY .. " each|r"
+    parts[#parts + 1] = (row.approx and (Kit.GREY .. "~|r") or "") .. Kit.Money(row.unitPrice, Kit.GREY)
+      .. Kit.GREY .. " each|r"
   end
   if row.have > 0 then parts[#parts + 1] = Kit.GREY .. "need " .. row.need .. ", have " .. row.have .. "|r" end
   if row.short then parts[#parts + 1] = Kit.ORANGE .. "short: not enough listed|r" end
@@ -59,13 +63,98 @@ local function vendorNote(row)
   return table.concat(parts, "   ")
 end
 
+-- At the Auction House: Scrape (and, Task 6, Buy next) on a row at the top, then
+-- what the last scrape changed.
+local function auctionBar(c)
+  local ah = App.ah
+  if not (ah and ah.open) then return end
+  c.y = c.y + 6
+  local run = ah.run
+  local label = run and ("Scraping " .. run.done .. "/" .. #run.items .. "…") or "Scrape Auction House"
+  local b = c:Button(8, c.y, 170, 22, label, function() App:ScrapeList() end)
+  if run then b:Disable() end
+
+  -- Buy next: what one click does now.
+  local q, row, s = ah.quote, nil, nil
+  local buyLabel, enabled
+  if q and q.state == "confirm" then
+    buyLabel, enabled = "Confirm " .. q.qty .. " " .. Kit.ItemName(q.itemID) .. " — " .. ns.Money.format(q.total), true
+  elseif q and (q.state == "buying" or q.state == "waitConfirm") then
+    buyLabel = "Buying…"
+  elseif q then
+    buyLabel = "Getting price…"
+  elseif ah.checking then
+    buyLabel = "Checking " .. Kit.ItemName(ah.checking) .. "…"
+  else
+    row, s = App:NextToBuy()
+    if row then
+      local n = s.fresh and s.qty > 0 and s.qty or row.toBuy
+      buyLabel, enabled = "Buy next: " .. n .. " " .. Kit.ItemName(row.itemID), not run and not ah.prompt
+    else
+      buyLabel = "Nothing left to buy here"
+    end
+  end
+  local buy = c:Button(186, c.y, CONTENT_WIDTH - 194, 22, buyLabel, function() App:BuyNext() end)
+  if not enabled then buy:Disable() end
+  c.y = c.y + 28
+
+  local byHand = {}
+  for itemID in pairs(ah.byHand or {}) do byHand[#byHand + 1] = Kit.ItemName(itemID) end
+  if #byHand > 0 then
+    table.sort(byHand)
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.GREY .. "Buy by hand: " .. table.concat(byHand, ", ") .. "|r")
+    c.y = c.y + 16
+  end
+
+  local p = ah.prompt
+  if p then
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.ORANGE .. Kit.ItemName(p.itemID) .. ": " .. ns.Money.format(p.total)
+      .. " is " .. (p.overPct or 0) .. "% above the scraped " .. ns.Money.format(p.baseline) .. "|r",
+      { font = GameFontHighlight })
+    c.y = c.y + 18
+    c:Button(8, c.y, 110, 22, "Buy anyway", function() App:GuardAnswer("buy") end)
+    c:Button(122, c.y, 80, 22, "Skip", function() App:GuardAnswer("skip") end)
+    c:Button(206, c.y, 90, 22, "Rescrape", function() App:GuardAnswer("rescrape") end)
+    c.y = c.y + 28
+  end
+  for _, line in ipairs(ah.note or {}) do
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.ORANGE .. line .. "|r", { wrap = true })
+    c.y = c.y + 16
+  end
+end
+
+-- At a merchant who sells list items: "Buy all from this vendor" (one item a click)
+-- and the price guard's prompt.
+local function merchantBar(c)
+  if not App.merchantItems then return end
+  local rows = App:MerchantRows()
+  local p = App.merchantPrompt
+  if #rows == 0 and not p and next(App.merchantSkip) == nil then return end
+  c.y = c.y + 6
+  local label = #rows > 0 and ("Buy all from this vendor (" .. #rows .. ")") or "Bought everything here"
+  local b = c:Button(8, c.y, 220, 22, label, function() App:BuyAllNext() end)
+  if #rows == 0 or p then b:Disable() end
+  c.y = c.y + 28
+  if p then
+    c:Text(8, c.y, CONTENT_WIDTH - 16, Kit.ORANGE .. Kit.ItemName(p.itemID) .. " costs " .. ns.Money.format(p.price)
+      .. " here now, " .. (p.overPct or 0) .. "% above the " .. ns.Money.format(p.known) .. " seen before|r",
+      { font = GameFontHighlight })
+    c.y = c.y + 18
+    c:Button(8, c.y, 110, 22, "Buy anyway", function() App:MerchantAnswer("buy") end)
+    c:Button(122, c.y, 80, 22, "Skip", function() App:MerchantAnswer("skip") end)
+    c.y = c.y + 28
+  end
+end
+
 function ShoppingWindow:render(c, win)
   local list = App:Compute().list
   local empty = #list.ah + #list.vendor + #list.done == 0
   win:SetHeader(nil, "Shopping List" .. (empty and "" or (Kit.GREY .. "  (" .. list.label .. ")|r")))
+  auctionBar(c)
+  merchantBar(c)
 
   if empty then
-    c.y = 8
+    c.y = c.y + 8
     c:Text(8, c.y, CONTENT_WIDTH - 16, "Nothing to buy. Add a recipe to the Task List from the Chain tab.",
            { font = GameFontHighlight })
     c.y = c.y + 20
@@ -85,27 +174,24 @@ function ShoppingWindow:render(c, win)
     for i, row in ipairs(list.done) do itemRow(c, row, Kit.GREY .. "have " .. row.have .. "|r", i, true) end
   end
 
-  local ah = Kit.Money(list.ahTotal)
+  local ah = (list.ahApprox and "~" or "") .. Kit.Money(list.ahTotal)
   if list.ahUnpriced > 0 then ah = ah .. Kit.ORANGE .. " + " .. list.ahUnpriced .. " unpriced|r" end
   win:SetFooter("Vendor subtotal: " .. Kit.Money(list.vendorSubtotal) .. "      AH total: " .. ah, nil)
 end
 
 Window.views[Window.TAB_SHOPPING] = ShoppingWindow
 
--- Our own button under a Blizzard window; it only opens the list.
-local function makeButton(parent)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+-- Our own button under the profession window; it only opens the list. (Nothing is
+-- added to the Auction House window: the list opens itself there.)
+local professionButton
+local function ensureButtons()
+  if professionButton or not ProfessionsFrame then return end
+  local b = CreateFrame("Button", nil, ProfessionsFrame, "UIPanelButtonTemplate")
   b:SetText("Shopping List")
   b:SetSize(120, 22)
-  b:SetPoint("TOPRIGHT", parent, "BOTTOMRIGHT", 0, -2)
+  b:SetPoint("TOPRIGHT", ProfessionsFrame, "BOTTOMRIGHT", 0, -2)
   b:SetScript("OnClick", function() App:ShowMain(Window.TAB_SHOPPING) end)
-  return b
-end
-
-local buttons = {}
-local function ensureButtons()
-  if not buttons.professions and ProfessionsFrame then buttons.professions = makeButton(ProfessionsFrame) end
-  if not buttons.auction and AuctionHouseFrame then buttons.auction = makeButton(AuctionHouseFrame) end
+  professionButton = b
 end
 
 App:OnEnableDo(function(app)
@@ -113,9 +199,8 @@ App:OnEnableDo(function(app)
   LibStub("AceEvent-3.0"):Embed(events)
   ensureButtons()
   app:SafeRegister(events, "ADDON_LOADED", function(_, name)
-    if name == "Blizzard_Professions" or name == "Blizzard_AuctionHouseUI" then ensureButtons() end
+    if name == "Blizzard_Professions" then ensureButtons() end
   end)
-  app:SafeRegister(events, "AUCTION_HOUSE_SHOW", ensureButtons)
   app:SafeRegister(events, "TRADE_SKILL_SHOW", ensureButtons)
   app.ShowShoppingList = function() app:ShowMain(Window.TAB_SHOPPING) end
 end)

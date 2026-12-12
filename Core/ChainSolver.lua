@@ -7,7 +7,9 @@
 --   result = { market = node, full = node, actual = node, raw = {[itemID]=qty}, leftovers = {[itemID]=qty},
 --              remaining = {[itemID]=n}, produced = {[itemID]=n} }
 --   market: priced with no inventory; fixes every line's choice, slot pick and crafter.
---   full:   the same decisions with in-chain leftover reuse and no inventory (Profit uses it).
+--           The root (the product) is bought when that is cheaper than crafting it.
+--   full:   the same decisions with in-chain leftover reuse and no inventory, product always
+--           crafted (Profit uses it).
 --   actual: the same decisions walked with (a copy of) the inventory.
 --   args.produced / result.produced: tally of craft surplus, threaded by the Planner.
 --   node   = { itemID, path, depth, needed, owned, toMake, recipeID, crafter, guildies,
@@ -176,7 +178,13 @@ local function buildRoot(S, recipeID, needed)
   local item = S.db.items and S.db.items[itemID]
   node.guildies = (item and item.bop) and {} or ns.RecipeDB.guildieCrafters(S.db, recipeID, S.ctx)
   applyExpansion(node, expand(S, recipe, needed, path, 0, S.ctx.current, { [itemID] = true }))
-  node.cost = node.craftCost
+  -- The product itself may be cheaper to buy than to make: cheapest wins here too.
+  if node.buyCost ~= nil and (node.craftCost == nil or node.buyCost < node.craftCost) then
+    node.defaultChoice = "buy"
+  end
+  local choice = S.choices[path]
+  node.choice = (choice == "buy" or choice == "craft") and choice or node.defaultChoice
+  node.cost = node.choice == "craft" and node.craftCost or node.buyCost
   if node.buyCost == nil and node.craftCost == nil then node.flag = "noprice" end
   return node
 end
@@ -237,8 +245,15 @@ function ChainSolver.solve(args)
   local market = buildRoot(S, args.recipeID, needed)
 
   -- Full chain for the Profit panel: the market decisions with in-chain leftover
-  -- reuse but no inventory (profit always uses full market cost).
-  local full = walkActual(S, { pool = {}, raw = {}, produced = {} }, market, needed, true)
+  -- reuse but no inventory (profit always uses full market cost), and the product
+  -- always crafted, even when buying it is cheaper.
+  local crafted = market
+  if market.choice ~= "craft" then
+    crafted = {}
+    for k, v in pairs(market) do crafted[k] = v end
+    crafted.choice = "craft"
+  end
+  local full = walkActual(S, { pool = {}, raw = {}, produced = {} }, crafted, needed, true)
 
   local W = { pool = {}, raw = {}, produced = args.produced or {} }
   for id, n in pairs(args.inventory or {}) do W.pool[id] = n end

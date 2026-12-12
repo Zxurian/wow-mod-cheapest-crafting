@@ -6,7 +6,8 @@
 --     chars = { [charKey] = { professions = { [name] = { skill } }, faction, counts = { [itemID] = n } (bags),
 --                          bank = { [itemID] = n }, countsAt } },
 --     vendors = { [itemID] = { [vendorName] = vendorRecord } },
---     scrapes, store = Plans.newStore(), obs = Obs.new(), overrides,
+--     scrapes, store = Plans.newStore(), obs = Obs.new(), overrides, latched = { [stepID] = true } (met once),
+--     stocked = { [stepID] = true } (craft whose bags once held all it needs),
 --     includedProfessions, seenCharProfs = { [charKey] = { [prof] = true } },
 --     guildies = { [charKey] = { [prof] = true } } }
 local _, ns = ...
@@ -17,7 +18,7 @@ ns.DB = DB
 DB.SCHEMA = 1
 
 DB.PROFILE_DEFAULTS = {
-  priceSource = "auto", priceGuardPct = 20, showChangelog = true,
+  priceSource = "auto", priceGuardPct = 5, confirmNeedsClick = false, showChangelog = true,
   minimap = { angle = 225, hide = false },
   -- attached: beside the profession window; otherwise { point, relPoint, x, y } on UIParent.
   window = { attached = true },
@@ -71,7 +72,7 @@ function DB.normalizeName(name, realm, regional)
   return DB.charKey(name, realm)
 end
 
-local TABLES = { "recipes", "known", "items", "chars", "vendors", "scrapes", "overrides",
+local TABLES = { "recipes", "known", "items", "chars", "vendors", "scrapes", "overrides", "latched", "stocked",
                  "includedProfessions", "seenCharProfs", "guildies" }
 
 -- Fills every missing field; never overwrites an existing value.

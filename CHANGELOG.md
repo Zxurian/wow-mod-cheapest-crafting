@@ -3,6 +3,46 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.5.2] - 2026-12-12
+- Task List: a **Craft N** button beside each work order you craft yourself crafts what is left of it in one click. It is greyed (hover says why) until the profession window is open and your bags hold the reagents for every craft left.
+
+## [0.5.1] - 2026-12-12
+- Picking another recipe in the profession window switches the Cheapest Crafting window back to the Chain tab.
+
+## [0.5.0] - 2026-12-12
+- Task List: every line states its task's total: **Obtain N item** (was "Buy …" / "Take … from the bank", which counted down) or **Craft N item**; Mail and Waiting lines are unchanged.
+- Task List: new columns **Alts**, **In Bank**, **On Hand**, **Required**. Alts adds up your other characters' bags and banks; hover it for each one.
+- Task List: a line stays ticked once met, so crafting that uses up its items no longer unticks it.
+- Task List: "Making" is now **Work Orders**. When a work order's crafter once had everything for its remaining crafts in the bags and some has since left, a red line under it says what is short.
+- Chain tab: "Add to Task List" is now **Add Work Order**.
+
+## [0.4.5] - 2026-12-12
+- Task List: each recipe under "Making" has a **View Chain** button that opens the Chain tab on that recipe, at that quantity, with the Buy/Craft choices of that work order.
+
+## [0.4.4] - 2026-12-12
+- Chain: a line you already have in full, and the lines under it, no longer highlight Buy or Craft (no gold box, no green): you are doing neither. Both costs stay visible in grey and can still be clicked.
+
+## [0.4.3] - 2026-12-12
+- After a scrape, "Prices changed" is said once for all your plans (with the savings added up), not once per plan: adding the same recipe twice no longer repeats the note.
+
+## [0.4.2] - 2026-12-12
+- Debug: `/cc clearah` clears all saved Auction House data — every scraped or captured price, which items aren't commodities, and whether buying needs a confirm click.
+
+## [0.4.1] - 2026-12-12
+- Fixed an error when opening the window at the Auction House (and from the minimap while it was open): commodities are now told apart from gear by whether they stack, and by how the Auction House answers a search.
+- Auction House buy prices show a `~` in front whenever they aren't exact prices from a scrape in the last 15 minutes (the Chain tab's Buy costs and Cheapest Build List, the Shopping List and its AH total). A scrape now counts as current for 15 minutes (it was an hour): for "Actual Prices", for beating the 3rd-party price source, and for Buy next.
+- Nothing is added to the Auction House window any more: the Shopping List opens itself at the Auction House when there is something to buy there, and **Scrape Auction House** is at the top of the Shopping List.
+
+## [0.4.0] - 2026-12-12
+- Auction House: **Scrape Shopping List** (beside the Shopping List button on the Auction House, and at the top of the Shopping List there) searches every item of your plans — materials, crafted reagents and the products — one at a time, and the Shopping List shows "Actual Prices". Your own auctions are left out.
+- After a scrape, your plans are worked out again with the new prices: wherever buying is now cheaper than crafting (or the other way round), the Task List switches, and a chat line and a note on the Shopping List say what changed and what it saves. Work already done is kept. Plans with items already on another character, and other characters' plans, are left as they are (the note says so).
+- The finished item can be bought too: when buying it outright is cheaper than crafting it, the plan becomes "Buy N …" (the Chain tab offers Buy on the product line; profit still shows the full crafting chain).
+- Searches you run yourself at the Auction House are kept as prices for items your recipes use.
+- A recent scrape beats the 3rd-party price source (TSM, …) for an hour: real listings win. A scrape that found none listed means no Auction House price.
+- **Buy next** on the Shopping List at the Auction House: each click buys the next item's missing count from the cheapest listings. If the price is more than the price guard above what was scraped, it asks first: Buy anyway / Skip / Rescrape. Items not listed at all are skipped; items that aren't commodities are listed as "Buy by hand". If the game won't let the addon confirm a purchase by itself, the button asks for a second click to confirm.
+- Price guard default is now 5%.
+- At a merchant: **Buy all from this vendor** buys the next list item they sell with each click; it and the per-item Buy buttons ask first when the vendor's price went up by more than the price guard since your last visit.
+
 ## [0.3.2] - 2026-12-12
 - Chain: bought lines show what you already have ("4 (have 4)"), and reagents of items you already own read "not needed" instead of "(have)".
 

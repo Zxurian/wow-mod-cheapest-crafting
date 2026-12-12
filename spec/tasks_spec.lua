@@ -224,3 +224,112 @@ describe("Tasks order and readiness", function()
     assert.equal(4, find(a.steps, "mail:Main-R>Alt-R:2589").quantity)   -- plans untouched
   end)
 end)
+
+describe("Tasks columns and latch", function()
+  local buy = { id = "buy:Main-R:2589", kind = "buy", char = "Main-R", itemID = 2589, quantity = 4 }
+
+  it("columns: required, bags, bank and the other characters' bags + bank", function()
+    local obs = { counts = { ["Main-R"] = { [2589] = 3 }, ["Alt-R"] = { [2589] = 2 }, ["Other-R"] = {} },
+                  bank = { ["Main-R"] = { [2589] = 5 }, ["Alt-R"] = { [2589] = 1 } } }
+    assert.same({ required = 4, onHand = 3, bank = 5, alts = 3, altsBy = { { char = "Alt-R", bags = 2, bank = 1 } } },
+                ns.Tasks.columns(buy, obs))
+  end)
+
+  it("columns: a character never seen counts as nothing", function()
+    assert.same({ required = 4, onHand = 0, bank = 0, alts = 0, altsBy = {} }, ns.Tasks.columns(buy, {}))
+  end)
+
+  it("columns list alts by name, bank-only alts included", function()
+    local obs = { counts = { ["Zed-R"] = { [2589] = 1 } }, bank = { ["Bea-R"] = { [2589] = 4 } } }
+    local c = ns.Tasks.columns(buy, obs)
+    assert.equal(5, c.alts)
+    assert.same({ { char = "Bea-R", bags = 0, bank = 4 }, { char = "Zed-R", bags = 1, bank = 0 } }, c.altsBy)
+  end)
+
+  it("a met step stays ticked once latched; a manual untick still wins", function()
+    local latched = {}
+    ns.Tasks.latch({ buy }, { counts = { ["Main-R"] = { [2589] = 4 } } }, {}, latched)
+    assert.is_true(latched[buy.id])
+    local empty = { counts = { ["Main-R"] = { [2589] = 0 } } }
+    assert.is_true(ns.Tasks.isDone(buy, empty, {}, latched))
+    assert.is_false(ns.Tasks.isDone(buy, empty, { [buy.id] = false }, latched))
+    assert.is_false(ns.Tasks.isDone(buy, empty, {}, {}))
+  end)
+
+  it("a manual tick doesn't latch", function()
+    local latched = {}
+    ns.Tasks.latch({ buy }, {}, { [buy.id] = true }, latched)
+    assert.is_nil(latched[buy.id])
+  end)
+
+  it("ready and pendingFor honour the latch", function()
+    local craft = { id = "craft:Main-R:2963", kind = "craft", char = "Main-R", recipeID = 2963, itemID = 2996,
+                    quantity = 2, crafts = 2, after = { buy.id } }
+    local byId = ns.Tasks.index({ buy, craft })
+    assert.is_true((ns.Tasks.ready(craft, byId, {}, {}, { [buy.id] = true })))
+    assert.equal(1, ns.Tasks.pendingFor({ buy, craft }, {}, {}, "Main-R", { [buy.id] = true }))
+  end)
+end)
+
+describe("Tasks shortages", function()
+  local buyBolts = { id = "buy:Main-R:2996", kind = "buy", char = "Main-R", itemID = 2996, quantity = 10 }
+  local capes = { id = "craft:Main-R:3840", kind = "craft", char = "Main-R", recipeID = 3840, itemID = 4307,
+                  quantity = 5, crafts = 5, perCraft = 1, inputs = { [2996] = 2 }, after = { buyBolts.id } }
+  local byId = ns.Tasks.index({ buyBolts, capes })
+  local function obs(crafted, bolts)
+    return { counts = { ["Main-R"] = { [2996] = bolts } }, crafted = { ["Main-R"] = { [3840] = crafted } } }
+  end
+
+  it("generate records each craft's inputs per craft", function()
+    local w = F.world()
+    local store = ns.Plans.newStore()
+    ns.Plans.add(store, 3840, 1, {}, {}, "Main-R", 0)
+    local steps = ns.Tasks.generate(ns.Planner.solveAll(store, w.db, w.ctx, w.ps, {}), w.ctx)
+    assert.same({ [2996] = 2, [2320] = 1 }, find(steps, "craft:Main-R:3840").inputs)
+    assert.same({ [2589] = 2 }, find(steps, "craft:Main-R:2963").inputs)
+  end)
+
+  it("warns when bags hold less than the remaining crafts need", function()
+    local latched = { [buyBolts.id] = true }
+    local out = ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 2), {}, latched, { [capes.id] = true })
+    assert.equal(1, #out)
+    assert.equal(capes, out[1].step)
+    assert.same({ 2996, 2, 2, 4 }, { out[1].itemID, out[1].remaining, out[1].have, out[1].need })
+  end)
+
+  it("no warning when the bags hold enough", function()
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 4), {}, { [buyBolts.id] = true },
+                                       { [capes.id] = true }))
+  end)
+
+  it("no warning before the materials were gathered", function()
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(0, 2), {}, {}, { [capes.id] = true }))
+  end)
+
+  it("no warning once every craft is made", function()
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(5, 0), {}, { [buyBolts.id] = true },
+                                       { [capes.id] = true }))
+  end)
+
+  it("no warning for steps saved without inputs", function()
+    local old = { id = "craft:Main-R:3840", kind = "craft", char = "Main-R", recipeID = 3840, itemID = 4307,
+                  quantity = 5, crafts = 5, after = {} }
+    assert.same({}, ns.Tasks.shortages({ old }, ns.Tasks.index({ old }), obs(3, 0), {}, {}, { [old.id] = true }))
+  end)
+
+  it("no warning until the crafter's bags have held everything once (mail not taken yet, bank)", function()
+    local latched = { [buyBolts.id] = true }
+    assert.same({}, ns.Tasks.shortages({ buyBolts, capes }, byId, obs(3, 0), {}, latched, {}))
+  end)
+
+  it("stock marks an open craft once its bags hold what the remaining crafts need", function()
+    local stocked = {}
+    ns.Tasks.stock({ buyBolts, capes }, obs(3, 3), {}, {}, stocked)
+    assert.is_nil(stocked[capes.id])                       -- 2 left need 4
+    ns.Tasks.stock({ buyBolts, capes }, obs(3, 4), {}, {}, stocked)
+    assert.is_true(stocked[capes.id])
+    local done = {}
+    ns.Tasks.stock({ buyBolts, capes }, obs(5, 9), {}, {}, done)
+    assert.is_nil(done[capes.id])                          -- every craft made
+  end)
+end)

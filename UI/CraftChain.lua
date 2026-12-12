@@ -66,6 +66,7 @@ function CraftChain:costCell(c, y, row, kind, cost, opts)
     numColor = Kit.GREY
   end
   local text = Kit.Money(cost, numColor)
+  if opts.approx then text = "~" .. text end   -- an AH estimate, not a recent scrape
   if opts.selected then c:Box(col.x + 4, y, col.w - 2, ROW - 1, unpack(SELECTED)) end
   if opts.choosable then
     local tip = kind == "buy" and "Click to buy this" or "Click to craft this"
@@ -74,6 +75,7 @@ function CraftChain:costCell(c, y, row, kind, cost, opts)
       Window:redraw()
     end, tip, "RIGHT")
     b.ccChoicePath, b.ccChoice = row.path, kind
+    b.ccSelected, b.ccCheaper = opts.selected and true or false, opts.cheaper and true or false
   else
     c:Text(col.x, y + 2, col.w, text, { justify = "RIGHT" })
   end
@@ -102,6 +104,7 @@ function CraftChain:drawRow(c, row, byPath, index)
   c:Text(x, y + 2, COL.name.x + COL.name.w - x, name)
 
   local need = tostring(node.needed)
+  local haveAll = false   -- everything this line needs is already owned
   if row.unneeded or covered then
     need = Kit.GREY .. "not needed|r"   -- a line above is bought, or covered by owned items
   else
@@ -113,21 +116,23 @@ function CraftChain:drawRow(c, row, byPath, index)
       self.unclaimed[node.itemID] = (self.unclaimed[node.itemID] or 0) - owned
     end
     if owned > 0 then need = need .. Kit.GREY .. " (have " .. owned .. ")|r" end
+    haveAll = not isRoot and owned >= node.needed
   end
   c:Text(COL.need.x, y + 2, COL.need.w, need, { justify = "RIGHT" })
 
   local craftable = node.recipeID ~= nil and node.crafter ~= nil and node.flag ~= "loop" and node.flag ~= "depth"
   local cheaper = row.cheaper
   if not craftable and cheaper == "craft" then cheaper = node.buyCost ~= nil and "buy" or nil end
-  local choosable = not isRoot and craftable
-  local choice = isRoot and "craft" or node.choice
-  if row.unneeded then choice = nil end   -- no gold box on lines that aren't used
-  if not isRoot then
-    self:costCell(c, y, row, "buy", node.buyCost, {
-      cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable })
-  else
-    c:Text(COL.buy.x, y + 2, COL.buy.w, Kit.Money(node.buyCost, Kit.GREY), { justify = "RIGHT" })
-  end
+  -- The product line too: buying it outright wins when that is cheaper.
+  local choosable = craftable or (isRoot and node.buyCost ~= nil)
+  local choice = node.choice
+  -- Lines you aren't buying or crafting (owned in full, or under such a line or a bought
+  -- one): no gold box and no green, the costs are only for reference.
+  local idle = row.unneeded or covered or haveAll
+  if idle then choice, cheaper = nil, nil end
+  self:costCell(c, y, row, "buy", node.buyCost, {
+    cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable,
+    approx = self.approx and self.approx(node.itemID, node.needed) })
   if node.recipeID then
     self:costCell(c, y, row, "craft", node.craftCost, {
       cheaper = craftable and cheaper == "craft" and node.craftCost ~= nil,
@@ -174,14 +179,15 @@ local function drawBuildList(c, build, leftovers)
       c:Text(BUILD.toBuy.x, y + 2, BUILD.toBuy.w, tostring(r.toBuy), { justify = "RIGHT" })
       local from = r.source == "vendor" and "Vendor" or (r.source == "ah" and "AH" or (Kit.ORANGE .. "?|r"))
       c:Text(BUILD.source.x, y + 2, BUILD.source.w, from, { justify = "RIGHT" })
-      c:Text(BUILD.each.x, y + 2, BUILD.each.w, Kit.Money(r.unit), { justify = "RIGHT" })
-      c:Text(BUILD.total.x, y + 2, BUILD.total.w, r.toBuy > 0 and Kit.Money(r.cost) or (Kit.GREY .. "—|r"),
+      local approx = r.approx and "~" or ""
+      c:Text(BUILD.each.x, y + 2, BUILD.each.w, approx .. Kit.Money(r.unit), { justify = "RIGHT" })
+      c:Text(BUILD.total.x, y + 2, BUILD.total.w, r.toBuy > 0 and (approx .. Kit.Money(r.cost)) or (Kit.GREY .. "—|r"),
              { justify = "RIGHT" })
       c.y = c.y + ROW
     end
     c:Divider(c.y + 1)
     c.y = c.y + 4
-    local total = Kit.Money(build.total)
+    local total = (build.approx and "~" or "") .. Kit.Money(build.total)
     if build.unpriced > 0 then total = total .. Kit.ORANGE .. " + " .. build.unpriced .. " unpriced|r" end
     c:Text(BUILD.source.x - 100, c.y, 166, "Total to buy", { font = GameFontNormal, justify = "RIGHT" })
     c:Text(BUILD.each.x, c.y, BUILD.each.w + BUILD.total.w + 4, total, { font = GameFontHighlight, justify = "RIGHT" })
@@ -248,7 +254,7 @@ function CraftChain:render(c, win)
     S.quantity = n
     win:render()
   end
-  win:SetFooter(nil, { label = "Add to Task List", onClick = function()
+  win:SetFooter(nil, { label = "Add Work Order", onClick = function()
     App:AddPlan(recipeID, S.quantity, copy(S.choices), copy(S.crafterChoices))
     App:Later(function() App:SnapshotCounts() end)
   end })
@@ -265,6 +271,7 @@ function CraftChain:render(c, win)
   c.y = c.y + 3
 
   self.unclaimed = {}
+  self.approx = chain.approx
   for id, n in pairs(chain.inventory or {}) do self.unclaimed[id] = n end
   local byPath = nodeIndex(result.market, {})
   local rows = ns.ChainView.rows(result, S.expanded, function(id) return App:NameOf(id) end)
@@ -276,12 +283,28 @@ end
 
 Window.views[Window.TAB_CHAIN] = CraftChain
 
+-- Shows a work order on the Chain tab: that recipe, quantity and Buy/Craft choices
+-- (the Task List's "View Chain").
+function App:ViewChain(recipeID, quantity, choices, crafterChoices)
+  self:SelectRecipe(recipeID)   -- a different recipe resets the tab's state first
+  local S = CraftChain.state
+  S.quantity = quantity
+  S.choices, S.crafterChoices, S.expanded = copy(choices or {}), copy(crafterChoices or {}), {}
+  self:ShowMain(Window.TAB_CHAIN)
+  Window:redraw()   -- next frame: never redraw under the button that was clicked
+end
+
 App:OnEnableDo(function(app)
   local events = {}
   LibStub("AceEvent-3.0"):Embed(events)
   events:RegisterMessage("CC_RECIPE_SELECTED", function()
     local S = CraftChain.state
     S.choices, S.crafterChoices, S.expanded = {}, {}, {}
-    if Window.tab == Window.TAB_CHAIN then Window:render() end
+    -- Another recipe picked: an open window goes back to the Chain tab to show it.
+    if Window.frame and Window.frame:IsShown() and Window.tab ~= Window.TAB_CHAIN then
+      Window.tab = Window.TAB_CHAIN
+      PanelTemplates_SetTab(Window.frame, Window.tab)
+    end
+    if Window.tab == Window.TAB_CHAIN then Window:redraw() end   -- next frame: may come from a click
   end)
 end)

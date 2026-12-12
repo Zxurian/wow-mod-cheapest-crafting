@@ -21,6 +21,8 @@ function App:SnapshotCounts()
   char.bank = bank
   char.countsAt = time()
   self:Refresh()
+  -- Tick (latch) steps met now, window open or not: crafting uses the items up later.
+  if next(self.global.store.plans) then self:Compute() end
 end
 
 App:OnEnableDo(function(app)

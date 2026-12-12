@@ -9,7 +9,7 @@ describe("OptionsTable.build", function()
     local w = F.world()
     g = ns.DB.ensure({ recipes = w.db.recipes, known = w.db.known, chars = w.db.chars })
     g.includedProfessions.Tailoring = true
-    profile = { priceSource = "auto", priceGuardPct = 20, showChangelog = true, minimap = { angle = 225, hide = false } }
+    profile = { priceSource = "auto", priceGuardPct = 5, showChangelog = true, minimap = { angle = 225, hide = false } }
     changes, shown = 0, 0
   end)
 
@@ -50,7 +50,8 @@ describe("OptionsTable.build", function()
   it("price guard is a 0-100 range", function()
     local o = build().args.priceGuardPct
     assert.equal("range", o.type); assert.equal(0, o.min); assert.equal(100, o.max); assert.equal(1, o.step)
-    assert.equal(20, o.get({}))
+    assert.equal(5, o.get({}))
+    assert.equal("Stop and ask before buying when the live price is more than this % above the scraped (or known vendor) price.", o.desc)
     o.set({}, 35); assert.equal(35, profile.priceGuardPct)
   end)
 

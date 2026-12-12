@@ -126,7 +126,7 @@ local function hasPendingMailSteps()
   local s = App:Compute()
   for _, step in ipairs(s.steps) do
     if step.kind == "mail" and step.char == App.charKey
-      and not ns.Tasks.isDone(step, s.obs, App.global.overrides) then
+      and not ns.Tasks.isDone(step, s.obs, App.global.overrides, s.latched) then
       return true
     end
   end

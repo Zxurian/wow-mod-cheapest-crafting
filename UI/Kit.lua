@@ -227,6 +227,7 @@ function Canvas:acquire(kind, make)
   self.used[kind] = self.used[kind] or {}
   local o = table.remove(self.pools[kind]) or make()
   o.ccPath, o.ccChoicePath, o.ccChoice, o.ccMailStep, o.ccBuyItem = nil, nil, nil, nil, nil   -- earlier markers
+  o.ccSelected, o.ccCheaper = nil, nil
   o:Show()
   table.insert(self.used[kind], o)
   return o
@@ -301,6 +302,7 @@ function Canvas:Button(x, y, width, height, text, onClick)
   b:SetSize(width, height)
   b:SetPoint("TOPLEFT", self.content, "TOPLEFT", x, -y)
   b:SetText(text)
+  b:Enable()
   b:SetScript("OnClick", onClick)
   b:SetScript("OnEnter", nil)
   b:SetScript("OnLeave", nil)
