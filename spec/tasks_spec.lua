@@ -224,3 +224,49 @@ describe("Tasks order and readiness", function()
     assert.equal(4, find(a.steps, "mail:Main-R>Alt-R:2589").quantity)   -- plans untouched
   end)
 end)
+
+describe("Tasks columns and latch", function()
+  local buy = { id = "buy:Main-R:2589", kind = "buy", char = "Main-R", itemID = 2589, quantity = 4 }
+
+  it("columns: required, bags, bank and the other characters' bags + bank", function()
+    local obs = { counts = { ["Main-R"] = { [2589] = 3 }, ["Alt-R"] = { [2589] = 2 }, ["Other-R"] = {} },
+                  bank = { ["Main-R"] = { [2589] = 5 }, ["Alt-R"] = { [2589] = 1 } } }
+    assert.same({ required = 4, onHand = 3, bank = 5, alts = 3, altsBy = { { char = "Alt-R", bags = 2, bank = 1 } } },
+                ns.Tasks.columns(buy, obs))
+  end)
+
+  it("columns: a character never seen counts as nothing", function()
+    assert.same({ required = 4, onHand = 0, bank = 0, alts = 0, altsBy = {} }, ns.Tasks.columns(buy, {}))
+  end)
+
+  it("columns list alts by name, bank-only alts included", function()
+    local obs = { counts = { ["Zed-R"] = { [2589] = 1 } }, bank = { ["Bea-R"] = { [2589] = 4 } } }
+    local c = ns.Tasks.columns(buy, obs)
+    assert.equal(5, c.alts)
+    assert.same({ { char = "Bea-R", bags = 0, bank = 4 }, { char = "Zed-R", bags = 1, bank = 0 } }, c.altsBy)
+  end)
+
+  it("a met step stays ticked once latched; a manual untick still wins", function()
+    local latched = {}
+    ns.Tasks.latch({ buy }, { counts = { ["Main-R"] = { [2589] = 4 } } }, {}, latched)
+    assert.is_true(latched[buy.id])
+    local empty = { counts = { ["Main-R"] = { [2589] = 0 } } }
+    assert.is_true(ns.Tasks.isDone(buy, empty, {}, latched))
+    assert.is_false(ns.Tasks.isDone(buy, empty, { [buy.id] = false }, latched))
+    assert.is_false(ns.Tasks.isDone(buy, empty, {}, {}))
+  end)
+
+  it("a manual tick doesn't latch", function()
+    local latched = {}
+    ns.Tasks.latch({ buy }, {}, { [buy.id] = true }, latched)
+    assert.is_nil(latched[buy.id])
+  end)
+
+  it("ready and pendingFor honour the latch", function()
+    local craft = { id = "craft:Main-R:2963", kind = "craft", char = "Main-R", recipeID = 2963, itemID = 2996,
+                    quantity = 2, crafts = 2, after = { buy.id } }
+    local byId = ns.Tasks.index({ buy, craft })
+    assert.is_true((ns.Tasks.ready(craft, byId, {}, {}, { [buy.id] = true })))
+    assert.equal(1, ns.Tasks.pendingFor({ buy, craft }, {}, {}, "Main-R", { [buy.id] = true }))
+  end)
+end)

@@ -66,8 +66,10 @@ local function dropStaleOverrides(global)
   for _, plan in pairs(global.store.plans) do
     for _, s in ipairs(plan.steps or {}) do live[s.id] = true end
   end
-  for id in pairs(global.overrides) do
-    if not live[id] then global.overrides[id] = nil end
+  for _, t in ipairs({ global.overrides, global.latched or {} }) do
+    for id in pairs(t) do
+      if not live[id] then t[id] = nil end
+    end
   end
 end
 
@@ -135,10 +137,12 @@ function Session.compute(a)
   end
   local steps = ns.Tasks.merge(plans)
   local obs = ns.Obs.forTasks(global)
+  global.latched = global.latched or {}
+  ns.Tasks.latch(steps, obs, global.overrides, global.latched)
   local list = shopping(steps, obs, ps, a.now())
-  local pending = ns.Tasks.pendingFor(steps, obs, global.overrides, a.charKey)
+  local pending = ns.Tasks.pendingFor(steps, obs, global.overrides, a.charKey, global.latched)
   return { ctx = ctx, ps = ps, list = list, steps = steps, byId = ns.Tasks.index(steps), obs = obs,
-           pending = pending }
+           pending = pending, latched = global.latched }
 end
 
 -- The Cheapest Build List: every bought item with what is owned, what is left to buy
@@ -192,7 +196,10 @@ function Session.addPlan(global, recipeID, quantity, choices, crafterChoices, ow
   if a then
     Session.freeze(global, plan, a)
     -- Steps this plan adds to now need more: hand ticks on them no longer hold.
-    for _, s in ipairs(plan.steps) do global.overrides[s.id] = nil end
+    for _, s in ipairs(plan.steps) do
+      global.overrides[s.id] = nil
+      if global.latched then global.latched[s.id] = nil end
+    end
   end
   return plan
 end
@@ -285,7 +292,10 @@ function Session.replan(global, a)
             for _, st in ipairs(plan.steps) do oldQty[st.id] = st.quantity end
             ns.Obs.consume(global.obs, plan.steps)
             for _, st in ipairs(scratch.steps) do
-              if oldQty[st.id] ~= st.quantity then global.overrides[st.id] = nil end
+              if oldQty[st.id] ~= st.quantity then
+                global.overrides[st.id] = nil
+                if global.latched then global.latched[st.id] = nil end
+              end
             end
             for _, k in ipairs({ "steps", "reserved", "rootStep", "rootCrafts", "rootBuy" }) do plan[k] = scratch[k] end
             plan.quantity, plan.choices = scratch.quantity, {}

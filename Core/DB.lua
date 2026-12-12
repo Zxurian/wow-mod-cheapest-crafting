@@ -6,7 +6,7 @@
 --     chars = { [charKey] = { professions = { [name] = { skill } }, faction, counts = { [itemID] = n } (bags),
 --                          bank = { [itemID] = n }, countsAt } },
 --     vendors = { [itemID] = { [vendorName] = vendorRecord } },
---     scrapes, store = Plans.newStore(), obs = Obs.new(), overrides,
+--     scrapes, store = Plans.newStore(), obs = Obs.new(), overrides, latched = { [stepID] = true } (met once),
 --     includedProfessions, seenCharProfs = { [charKey] = { [prof] = true } },
 --     guildies = { [charKey] = { [prof] = true } } }
 local _, ns = ...
@@ -71,7 +71,7 @@ function DB.normalizeName(name, realm, regional)
   return DB.charKey(name, realm)
 end
 
-local TABLES = { "recipes", "known", "items", "chars", "vendors", "scrapes", "overrides",
+local TABLES = { "recipes", "known", "items", "chars", "vendors", "scrapes", "overrides", "latched",
                  "includedProfessions", "seenCharProfs", "guildies" }
 
 -- Fills every missing field; never overwrites an existing value.

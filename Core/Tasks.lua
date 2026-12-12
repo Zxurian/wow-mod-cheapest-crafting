@@ -241,19 +241,55 @@ function Tasks.toBuy(step, obs)
   return math.max(0, step.quantity - have - Tasks.inBank(step, obs))
 end
 
-function Tasks.isDone(step, obs, overrides)
+-- latched = { [stepID] = true }: steps met once stay ticked (crafting uses up their
+-- items). A manual tick or untick (overrides) wins over both.
+function Tasks.isDone(step, obs, overrides, latched)
   if overrides and overrides[step.id] ~= nil then return overrides[step.id] end
+  if latched and latched[step.id] then return true end
   local _, done = Tasks.progress(step, obs)
   return done
 end
 
+-- Latches every step met now (not ticked by hand).
+function Tasks.latch(steps, obs, overrides, latched)
+  for _, s in ipairs(steps) do
+    if not (overrides and overrides[s.id] ~= nil) and not latched[s.id] and select(2, Tasks.progress(s, obs)) then
+      latched[s.id] = true
+    end
+  end
+  return latched
+end
+
+-- The Task List columns for a step: required (its quantity), onHand (its character's
+-- bags), bank (its character's bank), alts (every other character's bags + bank) and
+-- altsBy = { { char, bags, bank }, ... } by name, characters holding some only.
+function Tasks.columns(step, obs)
+  obs = obs or {}
+  local item, me = step.itemID, step.char
+  local out = { required = step.quantity, onHand = get(obs.counts, me, item), bank = get(obs.bank, me, item),
+                alts = 0, altsBy = {} }
+  local chars = {}
+  for _, t in ipairs({ obs.counts or {}, obs.bank or {} }) do
+    for char in pairs(t) do if char ~= me then chars[char] = true end end
+  end
+  for char in pairs(chars) do
+    local bags, bank = get(obs.counts, char, item), get(obs.bank, char, item)
+    if bags + bank > 0 then
+      out.altsBy[#out.altsBy + 1] = { char = char, bags = bags, bank = bank }
+      out.alts = out.alts + bags + bank
+    end
+  end
+  table.sort(out.altsBy, function(a, b) return a.char < b.char end)
+  return out
+end
+
 -- Whether every step this one waits on is done. byId = { [id] = step }.
 -- Returns ready, { step not done yet, ... }.
-function Tasks.ready(step, byId, obs, overrides)
+function Tasks.ready(step, byId, obs, overrides, latched)
   local waiting = {}
   for _, id in ipairs(step.after or {}) do
     local before = byId[id]
-    if before and not Tasks.isDone(before, obs, overrides) then waiting[#waiting + 1] = before end
+    if before and not Tasks.isDone(before, obs, overrides, latched) then waiting[#waiting + 1] = before end
   end
   return #waiting == 0, waiting
 end
@@ -264,10 +300,10 @@ function Tasks.index(steps)
   return byId
 end
 
-function Tasks.pendingFor(steps, obs, overrides, char)
+function Tasks.pendingFor(steps, obs, overrides, char, latched)
   local n = 0
   for _, s in ipairs(steps) do
-    if s.char == char and not Tasks.isDone(s, obs, overrides) then n = n + 1 end
+    if s.char == char and not Tasks.isDone(s, obs, overrides, latched) then n = n + 1 end
   end
   return n
 end

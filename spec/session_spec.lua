@@ -48,6 +48,38 @@ describe("Session", function()
     assert.equal(0, ns.Session.compute(args{ charKey = "Alt-R" }).pending)
   end)
 
+  it("a step met once stays ticked after its items are used or moved", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.chars["Main-R"] = g.chars["Main-R"] or {}
+    g.chars["Main-R"].counts = { [2320] = 1 }
+    local s = ns.Session.compute(args())
+    assert.is_true(ns.Tasks.isDone(s.byId["buy:Main-R:2320"], s.obs, g.overrides, s.latched))
+    g.chars["Main-R"].counts = {}
+    s = ns.Session.compute(args())
+    assert.is_true(ns.Tasks.isDone(s.byId["buy:Main-R:2320"], s.obs, g.overrides, s.latched))
+    assert.equal(3, s.pending)
+  end)
+
+  it("a new work order that adds to a met step un-ticks it", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.chars["Main-R"] = g.chars["Main-R"] or {}
+    g.chars["Main-R"].counts = { [2320] = 1 }
+    ns.Session.compute(args())
+    g.chars["Main-R"].counts = {}
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    local s = ns.Session.compute(args())
+    assert.is_false(ns.Tasks.isDone(s.byId["buy:Main-R:2320"], s.obs, g.overrides, s.latched))
+  end)
+
+  it("removing the last work order clears the latch", function()
+    local plan = ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.chars["Main-R"] = g.chars["Main-R"] or {}
+    g.chars["Main-R"].counts = { [2320] = 1 }
+    ns.Session.compute(args())
+    ns.Session.removePlan(g, plan.id)
+    assert.same({}, g.latched)
+  end)
+
   it("compute with no plans is empty", function()
     local s = ns.Session.compute(args())
     assert.equal(0, #s.steps); assert.equal(0, s.pending); assert.equal(0, s.list.ahTotal)
