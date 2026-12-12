@@ -102,12 +102,17 @@ function CraftChain:drawRow(c, row, byPath, index)
   c:Text(x, y + 2, COL.name.x + COL.name.w - x, name)
 
   local need = tostring(node.needed)
-  if row.unneeded then
-    need = Kit.GREY .. "not needed|r"   -- a line above is bought
-  elseif covered then
-    need = Kit.GREY .. need .. " (have)|r"
-  elseif (row.actual.owned or 0) > 0 then
-    need = need .. Kit.GREY .. " (have " .. row.actual.owned .. ")|r"
+  if row.unneeded or covered then
+    need = Kit.GREY .. "not needed|r"   -- a line above is bought, or covered by owned items
+  else
+    -- Owned items: craft lines take them in the solver; bought lines take them here,
+    -- in row order, from what is left of the inventory.
+    local owned = row.actual.owned or 0
+    if not isRoot and node.choice ~= "craft" then
+      owned = math.min(self.unclaimed[node.itemID] or 0, node.needed)
+      self.unclaimed[node.itemID] = (self.unclaimed[node.itemID] or 0) - owned
+    end
+    if owned > 0 then need = need .. Kit.GREY .. " (have " .. owned .. ")|r" end
   end
   c:Text(COL.need.x, y + 2, COL.need.w, need, { justify = "RIGHT" })
 
@@ -259,6 +264,8 @@ function CraftChain:render(c, win)
   c:Divider(c.y)
   c.y = c.y + 3
 
+  self.unclaimed = {}
+  for id, n in pairs(chain.inventory or {}) do self.unclaimed[id] = n end
   local byPath = nodeIndex(result.market, {})
   local rows = ns.ChainView.rows(result, S.expanded, function(id) return App:NameOf(id) end)
   for i, row in ipairs(rows) do self:drawRow(c, row, byPath, i) end

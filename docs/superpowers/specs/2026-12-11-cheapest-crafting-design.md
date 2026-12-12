@@ -60,7 +60,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 ### 5.1 Cheapest Crafting window (Chain tab)
 - One window with three tabs: **Chain**, **Task List**, **Shopping List** (0.3.0; replaced the separate Task List and Shopping List windows). It opens beside the native professions window on the Chain tab (clear of any tabs on that window's right edge) and closes with it when it opened with it. It can also be opened on its own (minimap button, slash command), and dragged anywhere; a dragged position is kept until "Reset window position" in Options.
 - The Chain tab shows the recipe currently selected in the profession window.
-- Lines under a line that is bought read "not needed" (not "have").
+- Lines under a line that is bought, or under items already owned, read "not needed". Every line shows what is already owned ("4 (have 4)"), bought lines included.
 - **Reagent tree:** follows every craftable reagent down to what must be bought/gathered. Each line: item, quantity, buy cost, craft cost, crafter; the cheaper cost is green. Clicking the Buy or Craft cost chooses it for that line; the chosen one has a gold box (there is no separate "Use" column). Lines where crafting is cheaper start expanded.
 - **Multi-item slots:** cheapest acceptable item is used.
 - **Loops:** a recipe that needs its own product further down shows as "loop" and is treated as buy-only at that point.

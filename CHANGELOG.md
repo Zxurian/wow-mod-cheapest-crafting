@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.3.2] - 2026-12-12
+- Chain: bought lines show what you already have ("4 (have 4)"), and reagents of items you already own read "not needed" instead of "(have)".
+
 ## [0.3.1] - 2026-12-12
 - Adding a recipe again, or another recipe that uses the same materials, combines into one Task List; "Making" shows the total of each recipe, and steps that now need more are un-ticked.
 - Buy steps say how many are still missing ("Buy 103 Fine Thread" when you have 49 of 152), and "Take N … from the bank" when it's all in the bank. They update however the items arrive (buying, trade, mail).

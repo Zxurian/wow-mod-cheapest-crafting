@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.3.2",
+    date = "2026-12-12",
+    lines = {
+      "Chain: bought lines show what you already have (\"4 (have 4)\"), and reagents of items you already own read \"not needed\" instead of \"(have)\".",
+    },
+  },
+  {
     version = "0.3.1",
     date = "2026-12-12",
     lines = {

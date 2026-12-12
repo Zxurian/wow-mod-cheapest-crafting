@@ -183,6 +183,17 @@ describe("in game (fake client)", function()
       assert.is_true(has(t, "not needed"), t); assert.is_false(has(t, "(have)"), t)
     end)
 
+    it("shows what you have on bought lines, and owned crafts' reagents as not needed", function()
+      local w = newWorld():login()
+      w.bags[THREAD] = 49; w.bags[BOLT] = 3
+      w:openProfession(tailoring()); w:selectRecipe(3848)
+      local t = frameText(w)
+      assert.is_true(has(t, "2|cff888888 (have 2)|r"), t)   -- Fine Thread
+      assert.is_true(has(t, "3|cff888888 (have 3)|r"), t)   -- Bolts
+      assert.is_true(has(t, "not needed"), t)                -- their Wool Cloth
+      assert.is_false(has(t, "(have)|r"), t)
+    end)
+
     it("clicking a Buy or Craft cost chooses it", function()
       local w = chainWorld()
       choiceCell(w, "4314/2997", "buy"):Click(); w:runTimers()

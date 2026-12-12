@@ -145,7 +145,7 @@ local function buildList(result, ps, inventory)
 end
 
 -- a = { global, charKey, faction, inventory, adapter, now, recipeID, quantity, choices, crafterChoices }
--- Returns { result, profit, sell = { unit, source, age }, build }. Profit always uses
+-- Returns { result, profit, sell = { unit, source, age }, build, inventory }. Profit always uses
 -- the full chain (market decisions, no inventory).
 function Session.chain(a)
   local global = a.global
@@ -159,7 +159,7 @@ function Session.chain(a)
   local unit, source, age = ps:ahUnit(recipe.output.itemID)
   local sell = { unit = unit, source = source, age = age }
   return { result = result, profit = ns.Profit.compute(result.full, recipe, unit), sell = sell,
-           build = buildList(result, ps, a.inventory or {}) }
+           build = buildList(result, ps, a.inventory or {}), inventory = a.inventory or {} }
 end
 
 -- Adds a plan and, given a (see freeze), works out its tasks now. Observations and
