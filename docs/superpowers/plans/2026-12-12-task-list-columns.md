@@ -87,3 +87,6 @@
 ### Task 4: Release 0.5.0
 - [ ] CHANGELOG 0.5.0 entry, `make changelog`, TOC 0.5.0, README and main spec §5.6 (+ "Add Work Order" wording), Core/Plans.lua header comment.
 - [ ] `make test` → 0 failures; commit; push; build `.release/CheapestCrafting-0.5.0.zip`.
+
+## Status: done (0.5.0)
+Review: one fresh reviewer (opus); 2 Important findings fixed (false shortage after mailing to an alt; owned inputs in the bank), 5 minors deferred.
