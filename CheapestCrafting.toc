@@ -16,6 +16,7 @@ Core\Profit.lua
 Core\Plans.lua
 Core\Planner.lua
 Core\ShoppingList.lua
+Core\Buying.lua
 Core\Tasks.lua
 Core\Versioning.lua
 Core\Money.lua

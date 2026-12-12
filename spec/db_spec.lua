@@ -37,7 +37,7 @@ describe("DB", function()
 
   it("profile defaults", function()
     local d = ns.DB.PROFILE_DEFAULTS
-    assert.equal("auto", d.priceSource); assert.equal(20, d.priceGuardPct); assert.is_true(d.showChangelog)
+    assert.equal("auto", d.priceSource); assert.equal(5, d.priceGuardPct); assert.is_false(d.confirmNeedsClick); assert.is_true(d.showChangelog)
     assert.same({ angle = 225, hide = false }, d.minimap)
   end)
 

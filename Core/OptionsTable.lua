@@ -102,7 +102,7 @@ function OptionsTable.build(global, profile, api)
       },
       priceGuardPct = {
         type = "range", order = 4, name = "Price guard %", min = 0, max = 100, step = 1,
-        desc = "Stop buying when the live price is this much above the scraped price.",
+        desc = "Stop and ask before buying when the live price is more than this % above the scraped (or known vendor) price.",
         get = function() return profile.priceGuardPct end,
         set = function(_, v) profile.priceGuardPct = v; changed() end,
       },
