@@ -63,6 +63,17 @@ describe("ChainView.rows", function()
     assert.is_nil(rows[3].actual)
   end)
 
+  it("lines under a bought line are unneeded, not owned", function()
+    local rows = ns.ChainView.rows(solve(3840), { ["4307/2996"] = true }, names)
+    assert.is_falsy(row(rows, "4307/2996/2589").unneeded)
+    local bought = ns.ChainSolver.solve{ recipeID = 3840, quantity = 1, db = w.db, ctx = w.ctx, prices = w.ps,
+                                         choices = { ["4307/2996"] = "buy" } }
+    rows = ns.ChainView.rows(bought, { ["4307/2996"] = true }, names)
+    local linen = row(rows, "4307/2996/2589")
+    assert.is_true(linen.unneeded); assert.is_nil(linen.actual)
+    assert.is_false(row(rows, "4307/2996").unneeded)
+  end)
+
   it("marks loops", function()
     local rows = ns.ChainView.rows(solve(9002), { ["9200/9201"] = true }, names)
     assert.equal("loop", row(rows, "9200/9201/9200").marker)

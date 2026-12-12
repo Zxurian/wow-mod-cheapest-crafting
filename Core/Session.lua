@@ -168,6 +168,10 @@ end
 function Session.addPlan(global, recipeID, quantity, choices, crafterChoices, owner, now, a)
   ns.Obs.resetIfIdle(global)
   local plan = ns.Plans.add(global.store, recipeID, quantity, choices, crafterChoices, owner, now)
-  if a then Session.freeze(global, plan, a) end
+  if a then
+    Session.freeze(global, plan, a)
+    -- Steps this plan adds to now need more: hand ticks on them no longer hold.
+    for _, s in ipairs(plan.steps) do global.overrides[s.id] = nil end
+  end
   return plan
 end

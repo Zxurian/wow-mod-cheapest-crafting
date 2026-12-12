@@ -3,6 +3,16 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.3.1",
+    date = "2026-12-12",
+    lines = {
+      "Adding a recipe again, or another recipe that uses the same materials, combines into one Task List; \"Making\" shows the total of each recipe, and steps that now need more are un-ticked.",
+      "Buy steps say how many are still missing (\"Buy 103 Fine Thread\" when you have 49 of 152), and \"Take N … from the bank\" when it's all in the bank. They update however the items arrive (buying, trade, mail).",
+      "At a merchant who sells something you still need, the window opens on the Shopping List with a \"Buy N\" button for each of those items.",
+      "Chain: lines under a bought line read \"not needed\" instead of \"(have)\".",
+    },
+  },
+  {
     version = "0.3.0",
     date = "2026-12-12",
     lines = {

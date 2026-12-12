@@ -1,5 +1,7 @@
 -- Craft Chain window rows and helpers. Pure Lua: no WoW API calls.
---   row = { node, actual, path, indent, name, expandable, expanded, cheaper, marker }
+--   row = { node, actual, path, indent, name, expandable, expanded, cheaper, marker, unneeded }
+--   unneeded: a line above it is bought, so this line isn't needed at all.
+--   actual == nil (and not unneeded): owned items cover it.
 local _, ns = ...
 
 local ChainView = {}
@@ -42,11 +44,11 @@ function ChainView.rows(result, expanded, nameOf)
   expanded = expanded or {}
   local actualByPath = indexByPath(result.actual, {})
   local rows = {}
-  local function walk(node, isRoot)
+  local function walk(node, isRoot, unneeded)
     local kids = node.children or {}
     local row = { node = node, actual = actualByPath[node.path], path = node.path, indent = node.depth or 0,
                   name = nameOf(node.itemID) or ("Item #" .. node.itemID), expandable = #kids > 0,
-                  cheaper = cheaperOf(node), marker = markerOf(node) }
+                  cheaper = cheaperOf(node), marker = markerOf(node), unneeded = unneeded }
     if expanded[node.path] ~= nil then
       row.expanded = expanded[node.path]
     elseif isRoot then
@@ -56,10 +58,11 @@ function ChainView.rows(result, expanded, nameOf)
     end
     rows[#rows + 1] = row
     if row.expandable and row.expanded then
-      for _, c in ipairs(kids) do walk(c, false) end
+      local below = unneeded or (not isRoot and node.choice ~= "craft")
+      for _, c in ipairs(kids) do walk(c, false, below) end
     end
   end
-  walk(result.market, true)
+  walk(result.market, true, false)
   return rows
 end
 

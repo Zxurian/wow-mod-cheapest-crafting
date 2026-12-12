@@ -234,6 +234,13 @@ function Tasks.inBank(step, obs)
   return get(obs and obs.bank, step.char, step.itemID)
 end
 
+-- What a buy step still has to buy: its quantity less what is in the bags (or
+-- already passed on / used) and in the bank. Bank items only need fetching.
+function Tasks.toBuy(step, obs)
+  local have = Tasks.progress(step, obs)
+  return math.max(0, step.quantity - have - Tasks.inBank(step, obs))
+end
+
 function Tasks.isDone(step, obs, overrides)
   if overrides and overrides[step.id] ~= nil then return overrides[step.id] end
   local _, done = Tasks.progress(step, obs)

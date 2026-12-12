@@ -47,7 +47,9 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
   the chain as a plan, whose tasks are fixed from then on (only their progress changes).
   Drag the window anywhere; Options has "Reset window position".
 - Task List: steps tick from your bags (not the bank), mail and crafts; at a mailbox,
-  **Mail** sends a mail step's items. A plan leaves the list once its final item is made.
+  **Mail** sends a mail step's items; at a merchant, the Shopping List's **Buy** buttons buy
+  what is missing. Adding more combines into the same list. A plan leaves the list once its
+  final item is made.
 - `/cc` — Task List · `/cc list` — Shopping List · `/cc chain` — Chain ·
   `/cc options` — Options · `/cc changelog` — changelog.
 - Minimap button: left-click opens/closes the window, right-click Options, drag to move.

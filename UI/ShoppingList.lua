@@ -26,6 +26,13 @@ local function itemRow(c, row, note, index, grey)
   if not grey then
     c:Text(CONTENT_WIDTH - 100, y + 2, 96, Kit.Money(row.cost), { justify = "RIGHT", font = GameFontHighlight })
   end
+  -- At a merchant who sells it: buy what is missing in one click.
+  if not grey and row.toBuy > 0 and App.merchantItems and App.merchantItems[row.itemID] then
+    local b = c:Button(CONTENT_WIDTH - 210, y + 4, 96, 22, "Buy " .. row.toBuy, function()
+      App:BuyFromMerchant(row.itemID, row.toBuy)
+    end)
+    b.ccBuyItem = row.itemID
+  end
   if note and note ~= "" then c:Text(40, y + 17, CONTENT_WIDTH - 44, note) end
   c.y = c.y + ROW
 end

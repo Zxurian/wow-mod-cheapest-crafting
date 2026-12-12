@@ -442,6 +442,11 @@ function M.new(data)
   env.GetMerchantNumItems = function() return w.merchant and #w.merchant.items or 0 end
   env.GetMerchantItemID = function(i) return w.merchant.items[i].itemID end
   env.C_MerchantFrame = { GetItemInfo = function(i) return w.merchant.items[i].info end }
+  env.GetMerchantItemMaxStack = function() return 20 end
+  w.bought = {}
+  env.BuyMerchantItem = function(i, n)
+    table.insert(w.bought, { itemID = w.merchant.items[i].itemID, count = n })
+  end
 
   -- Mail
   env.ATTACHMENTS_MAX_SEND, env.ATTACHMENTS_MAX_RECEIVE = 12, 16

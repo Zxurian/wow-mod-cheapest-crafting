@@ -226,7 +226,7 @@ function Canvas:acquire(kind, make)
   self.pools[kind] = self.pools[kind] or {}
   self.used[kind] = self.used[kind] or {}
   local o = table.remove(self.pools[kind]) or make()
-  o.ccPath, o.ccChoicePath, o.ccChoice, o.ccMailStep = nil, nil, nil, nil   -- markers from an earlier use
+  o.ccPath, o.ccChoicePath, o.ccChoice, o.ccMailStep, o.ccBuyItem = nil, nil, nil, nil, nil   -- earlier markers
   o:Show()
   table.insert(self.used[kind], o)
   return o

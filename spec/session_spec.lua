@@ -86,11 +86,30 @@ describe("Session", function()
     assert.is_nil(next(g.store.plans))
   end)
 
+  it("adding to the list combines with what is there and un-ticks steps that now need more", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.overrides["buy:Main-R:2589"] = true
+    g.overrides["other"] = true
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    assert.is_nil(g.overrides["buy:Main-R:2589"]); assert.is_true(g.overrides.other)
+    local s = ns.Session.compute(args())
+    assert.equal(8, s.byId["buy:Main-R:2589"].quantity); assert.equal(2, s.byId["craft:Main-R:3840"].crafts)
+    assert.equal(4, #s.steps)
+  end)
+
+  it("a buy step's toBuy is what is missing (bags and bank count)", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.chars["Main-R"].counts = { [2589] = 1 }
+    g.chars["Main-R"].bank = { [2589] = 2 }
+    local s = ns.Session.compute(args())
+    assert.equal(1, ns.Tasks.toBuy(s.byId["buy:Main-R:2589"], s.obs))
+  end)
+
   it("removing a plan drops ticks of steps no plan has any more", function()
     local a = ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
     g.overrides["craft:Main-R:3840"] = true
     g.overrides["gone"] = true
-    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
     ns.Session.removePlan(g, a.id)
     assert.is_true(g.overrides["craft:Main-R:3840"]); assert.is_nil(g.overrides.gone)
   end)

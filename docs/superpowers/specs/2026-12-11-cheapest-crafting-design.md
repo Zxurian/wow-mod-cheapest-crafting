@@ -60,6 +60,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 ### 5.1 Cheapest Crafting window (Chain tab)
 - One window with three tabs: **Chain**, **Task List**, **Shopping List** (0.3.0; replaced the separate Task List and Shopping List windows). It opens beside the native professions window on the Chain tab (clear of any tabs on that window's right edge) and closes with it when it opened with it. It can also be opened on its own (minimap button, slash command), and dragged anywhere; a dragged position is kept until "Reset window position" in Options.
 - The Chain tab shows the recipe currently selected in the profession window.
+- Lines under a line that is bought read "not needed" (not "have").
 - **Reagent tree:** follows every craftable reagent down to what must be bought/gathered. Each line: item, quantity, buy cost, craft cost, crafter; the cheaper cost is green. Clicking the Buy or Craft cost chooses it for that line; the chosen one has a gold box (there is no separate "Use" column). Lines where crafting is cheaper start expanded.
 - **Multi-item slots:** cheapest acceptable item is used.
 - **Loops:** a recipe that needs its own product further down shows as "loop" and is treated as buy-only at that point.
@@ -85,11 +86,12 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - Owned materials shared between plans are allocated in plan-creation order.
 - **Recipes are added to plans only from the Craft Chain window.** There is no other way to add a recipe.
 - **Per-line buy/craft choice:** each line defaults to the cheaper option, and the user can switch any line between Buy and Craft before adding. The plan stores these choices.
-- **Adding a recipe that already has a plan makes another plan** with its own tasks (0.3.0; was: added to the existing plan's quantity, which can't work once tasks are fixed when added).
+- **Adding a recipe again, or another recipe with shared materials, combines into the one Task List:** each add is stored as its own plan with its own fixed tasks, and the list shows them merged (same step = one line with the quantities added up), with a **Making** section totalling each recipe (e.g. "152 Double-stitched Woolen Shoulders"; Remove removes all of it). Steps that now need more are un-ticked (hand ticks on them are cleared), and show what is missing.
 
 ### 5.3 Shopping List (tab)
 - A tab of the Cheapest Crafting window. Opened via a "Shopping List" button on the profession window and on the Auction House, or by slash command. The profession-window button only opens the list; it does not add recipes. View-only.
 - Lists what the Task List's buy steps still need: items already bought (in bags, mailed on or used) or in the bank count as had.
+- **At a merchant** who sells something the list still needs, the window opens on the Shopping List tab and those rows get a **Buy N** button that buys what is missing (whole lots).
 - Sections: **Auction House**, **Vendor**, **Done**.
 - Crafted reagents never appear; their materials do.
 - Footer: vendor subtotal and AH total.
@@ -120,6 +122,7 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - Generated from active plans: Buy (AH/vendor), Mail X to Character, Craft on Character, Mail back, Craft final — with quantities.
 - Stored account-wide; resumes on any character. Each step knows which steps must be done first (the items aren't there before): those still waiting are dimmed; ready steps for the logged-in character are highlighted. Mail back always follows the craft that makes the items. Craft steps read "Craft 24 Copper Bar on Character" (items, no "×").
 - **Automatic ticking** by comparing what the relevant character has (bags, mail sent/received, crafted counts) against what is needed; partial progress shown (25/40). Only items on the character count: items in the bank are shown ("10 in bank") but don't tick a step. Every step has a manual tick/untick override.
+- **Buy steps say what is still missing**: "Buy 103 Fine Thread" when 152 are needed and 49 are had (bags, already mailed on or used; bank items count as had for buying and the step reads "Take N … from the bank" when only fetching is left). Any way items arrive (buying, trade, mail) updates it.
 - **At a mailbox**, a mail step for the current character gets a **Mail** button when all of its remaining items are in the bags: it attaches them (splitting a stack when needed) and sends them to the recipient.
 - Non-owned crafter steps: "Mail to Guildie" ticks on send; "Waiting on N from Guildie" ticks on receipt.
 
@@ -145,6 +148,8 @@ Success: the user picks a recipe, types a quantity, and the addon tells them exa
 - On login, if the addon version differs from the last version seen on this account, show the in-game changelog.
 - `README.md` maintained as the addon progresses.
 - Future TODO list (in README): other game versions; counting alts' inventories.
+
+- **Nothing runs on a schedule:** everything reacts to game events or clicks. Only one-off delays (folding event bursts, a typing pause, waiting for an inbox item to land, login messages) and an OnUpdate while dragging the minimap button.
 
 ## 6. Delivery phases
 

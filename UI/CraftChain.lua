@@ -102,7 +102,9 @@ function CraftChain:drawRow(c, row, byPath, index)
   c:Text(x, y + 2, COL.name.x + COL.name.w - x, name)
 
   local need = tostring(node.needed)
-  if covered then
+  if row.unneeded then
+    need = Kit.GREY .. "not needed|r"   -- a line above is bought
+  elseif covered then
     need = Kit.GREY .. need .. " (have)|r"
   elseif (row.actual.owned or 0) > 0 then
     need = need .. Kit.GREY .. " (have " .. row.actual.owned .. ")|r"
@@ -114,9 +116,10 @@ function CraftChain:drawRow(c, row, byPath, index)
   if not craftable and cheaper == "craft" then cheaper = node.buyCost ~= nil and "buy" or nil end
   local choosable = not isRoot and craftable
   local choice = isRoot and "craft" or node.choice
+  if row.unneeded then choice = nil end   -- no gold box on lines that aren't used
   if not isRoot then
     self:costCell(c, y, row, "buy", node.buyCost, {
-      cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice ~= "craft", choosable = choosable })
+      cheaper = cheaper == "buy" and node.buyCost ~= nil, selected = choice == "buy", choosable = choosable })
   else
     c:Text(COL.buy.x, y + 2, COL.buy.w, Kit.Money(node.buyCost, Kit.GREY), { justify = "RIGHT" })
   end

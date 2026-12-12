@@ -3,6 +3,12 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.3.1] - 2026-12-12
+- Adding a recipe again, or another recipe that uses the same materials, combines into one Task List; "Making" shows the total of each recipe, and steps that now need more are un-ticked.
+- Buy steps say how many are still missing ("Buy 103 Fine Thread" when you have 49 of 152), and "Take N … from the bank" when it's all in the bank. They update however the items arrive (buying, trade, mail).
+- At a merchant who sells something you still need, the window opens on the Shopping List with a "Buy N" button for each of those items.
+- Chain: lines under a bought line read "not needed" instead of "(have)".
+
 ## [0.3.0] - 2026-12-12
 - One Cheapest Crafting window with three tabs: Chain, Task List and Shopping List. It opens beside the profession window clear of its side tabs, and can be dragged anywhere (Options: "Reset window position").
 - Minimap button: left-click opens/closes the window, right-click opens Options.

@@ -18,10 +18,16 @@ local function recipeName(recipeID)
   return (r and r.name) or ("Recipe #" .. recipeID)
 end
 
-local function stepText(step)
+-- done: the step is ticked; obs: for what a buy step still misses.
+local function stepText(step, done, obs)
   local item = step.itemID and Kit.ItemName(step.itemID)
   if step.kind == "buy" then
-    return "Buy " .. step.quantity .. " " .. item .. Kit.GREY .. " (" .. step.char .. ")|r"
+    local who = Kit.GREY .. " (" .. step.char .. ")|r"
+    if done then return "Buy " .. step.quantity .. " " .. item .. who end
+    local missing = ns.Tasks.toBuy(step, obs)
+    if missing > 0 then return "Buy " .. missing .. " " .. item .. who end
+    local fetch = step.quantity - ns.Tasks.progress(step, obs)
+    return "Take " .. fetch .. " " .. item .. " from the bank" .. who
   elseif step.kind == "mail" then
     return "Mail " .. step.quantity .. " " .. item .. " to " .. step.to
   elseif step.kind == "craft" then
@@ -57,7 +63,7 @@ function TaskListView:render(c, win)
       refreshSoon()
     end)
     if step.itemID then c:Icon(30, c.y + 3, 18, step.itemID) end
-    local text = stepText(step)
+    local text = stepText(step, done, s.obs)
     if done then
       text = Kit.GREY .. text .. "|r"
     elseif not ready then
@@ -88,18 +94,21 @@ function TaskListView:render(c, win)
     c.y = c.y + ROW
   end
 
-  c:Header("Plans")
-  local plans = ns.Plans.ordered(global.store)
-  if #plans == 0 then
-    c:Text(8, c.y, c.width - 16, Kit.GREY .. "No plans.|r")
+  -- What the list is for: every plan of a recipe added together.
+  c:Header("Making")
+  local making = ns.Plans.summary(global.store)
+  if #making == 0 then
+    c:Text(8, c.y, c.width - 16, Kit.GREY .. "Nothing yet.|r")
     c.y = c.y + 18
   end
-  for _, plan in ipairs(plans) do
-    local recipe = global.recipes[plan.recipeID]
+  for _, entry in ipairs(making) do
+    local recipe = global.recipes[entry.recipeID]
     if recipe then c:Icon(8, c.y + 2, 20, recipe.output.itemID) end
-    c:Text(34, c.y + 4, c.width - 150, plan.quantity .. " " .. recipeName(plan.recipeID), { font = GameFontHighlight })
+    local label = entry.quantity .. " " .. recipeName(entry.recipeID)
+    if entry.owner and entry.owner ~= App.charKey then label = label .. Kit.GREY .. " (" .. entry.owner .. ")|r" end
+    c:Text(34, c.y + 4, c.width - 150, label, { font = GameFontHighlight })
     c:Button(c.width - 96, c.y + 2, 90, 22, "Remove", function()
-      App:RemovePlan(plan.id)
+      for _, id in ipairs(entry.ids) do App:RemovePlan(id) end
       App:Later(function() App:SnapshotCounts() end)
     end)
     c.y = c.y + 28
