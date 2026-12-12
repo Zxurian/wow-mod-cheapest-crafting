@@ -18,3 +18,18 @@ describe("Money", function()
   end)
 end)
 
+
+describe("Money colours", function()
+  local ns = H.load("Money")
+
+  it("colours each unit letter gold, silver and copper", function()
+    local C = ns.Money.COLORS
+    assert.equal("1" .. C.g .. "g|r 2" .. C.s .. "s|r 3" .. C.c .. "c|r", ns.Money.format(10203, C))
+  end)
+
+  it("keeps the digits in their own colour", function()
+    local C = ns.Money.COLORS
+    assert.equal("|cff00ff005|r" .. C.c .. "c|r", ns.Money.format(5, C, "|cff00ff00"))
+    assert.equal("|cff00ff00-|r|cff00ff005|r" .. C.c .. "c|r", ns.Money.format(-5, C, "|cff00ff00"))
+  end)
+end)

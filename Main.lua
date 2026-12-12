@@ -54,7 +54,7 @@ function App:OnSlash(input)
   if fn then
     fn()
   else
-    self:Say("/cc — task list; /cc list — shopping list; /cc options; /cc changelog")
+    self:Say("/cc — task list; /cc list — shopping list; /cc chain; /cc options; /cc changelog")
   end
 end
 
@@ -65,8 +65,7 @@ end
 
 -- Every item that matters to the active plans and the Craft Chain's recipe.
 function App:ReachableItems()
-  local ids = {}
-  for recipeID in pairs(self.global.store.plans) do ids[#ids + 1] = recipeID end
+  local ids = ns.Plans.recipeIDs(self.global.store)
   if self.selectedRecipeID and self.global.recipes[self.selectedRecipeID] then
     ids[#ids + 1] = self.selectedRecipeID
   end
@@ -95,12 +94,42 @@ function App:NameOf(itemID)
   return name
 end
 
+-- What Session.freeze needs to work out a plan's tasks from this character.
+function App:FreezeArgs()
+  return { charKey = self.charKey, faction = self.faction, inventory = self:Inventory(),
+           adapter = self:Adapter(), now = time }
+end
+
+local function plainName(app, recipeID)
+  local r = app.global.recipes[recipeID]
+  return (r and r.name) or ("Recipe #" .. recipeID)
+end
+
 function App:Compute()
   if not self.cache then
-    self.cache = ns.Session.compute{ global = self.global, charKey = self.charKey, faction = self.faction,
-                                     inventory = self:Inventory(), adapter = self:Adapter(), now = time }
+    -- Plans whose final craft is done leave the task list, with all their steps.
+    for _, plan in ipairs(ns.Session.finishPlans(self.global)) do
+      self:Say("Finished " .. plan.quantity .. " " .. plainName(self, plan.recipeID) .. " — removed from the Task List")
+    end
+    local a = self:FreezeArgs()
+    a.global = self.global
+    self.cache = ns.Session.compute(a)
   end
   return self.cache
+end
+
+-- Adds a plan for this character and works out its tasks now.
+function App:AddPlan(recipeID, quantity, choices, crafterChoices)
+  local plan = ns.Session.addPlan(self.global, recipeID, quantity, choices, crafterChoices, self.charKey,
+                                  time(), self:FreezeArgs())
+  self:Invalidate()
+  self:Say("Added " .. quantity .. " " .. plainName(self, recipeID) .. " to the Task List")
+  return plan
+end
+
+function App:RemovePlan(id)
+  ns.Session.removePlan(self.global, id)
+  self:Invalidate()
 end
 
 -- The Craft Chain for one recipe (not cached: it depends on the window's choices).

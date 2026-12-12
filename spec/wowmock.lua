@@ -74,6 +74,8 @@ function Obj:ClearAllPoints() self.__points = {} end
 function Obj:GetPoint(i) return unpack(self.__points[i or 1] or {}) end
 function Obj:GetNumPoints() return #self.__points end
 function Obj:GetCenter() return 100, 100 end
+function Obj:GetRight() return self.__right end
+function Obj:GetLeft() return 0 end
 function Obj:GetEffectiveScale() return 1 end
 function Obj:GetScale() return 1 end
 function Obj:GetName() return self.__name end
@@ -291,7 +293,7 @@ function M.new(data)
   data = data or {}
   local w = setmetatable({ objects = {}, events = {}, messages = {}, timers = {}, slash = {}, chat = {},
                            options = {}, blizOptions = {}, opened = {}, registry = {}, hooks = {},
-                           now = 1000, items = data.items or {}, bags = data.bags or {},
+                           now = 1000, items = data.items or {}, bags = data.bags or {}, bank = data.bank or {},
                            shift = false, atlases = data.atlases or {}, trade = nil, merchant = nil,
                            mail = { send = {}, inbox = {} }, requested = {} }, World)
   local libs = makeLibs(w)
@@ -402,7 +404,9 @@ function M.new(data)
       return it.name, "|Hitem:" .. id .. "|h", 1, 1, 1, "", "", 20, "", 134400, 0, 0, 0, it.bindType or 0
     end,
     GetItemIconByID = function(id) return 134400 + id end,
-    GetItemCount = function(id) return w.bags[id] or 0 end,
+    GetItemCount = function(id, includeBank)
+      return (w.bags[id] or 0) + (includeBank and (w.bank[id] or 0) or 0)
+    end,
     RequestLoadItemDataByID = function(id) w.requested[id] = true end,
   }
 
@@ -441,7 +445,41 @@ function M.new(data)
 
   -- Mail
   env.ATTACHMENTS_MAX_SEND, env.ATTACHMENTS_MAX_RECEIVE = 12, 16
-  env.SendMail = function() end
+  -- Bags: bag 0 holds one stack per item in w.bags (sorted by item ID), max 20 a stack.
+  local function stacks()
+    local ids = {}
+    for id, n in pairs(w.bags) do if n > 0 then ids[#ids + 1] = id end end
+    table.sort(ids)
+    local out = {}
+    for _, id in ipairs(ids) do
+      local n = w.bags[id]
+      while n > 0 do
+        out[#out + 1] = { itemID = id, stackCount = math.min(20, n) }
+        n = n - math.min(20, n)
+      end
+    end
+    return out
+  end
+  env.C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and #stacks() or 0 end,
+    GetContainerItemInfo = function(bag, slot) return bag == 0 and stacks()[slot] or nil end,
+    PickupContainerItem = function(_, slot)
+      local st = stacks()[slot]
+      w.cursor = { itemID = st.itemID, count = st.stackCount }
+    end,
+    SplitContainerItem = function(_, slot, n) w.cursor = { itemID = stacks()[slot].itemID, count = n } end,
+  }
+  env.ClearCursor = function() w.cursor = nil end
+  env.ClearSendMail = function() w.mail.send = {} end
+  env.ClickSendMailItemButton = function(i)
+    assert(w.cursor, "wowmock: nothing on the cursor")
+    w.mail.send[i] = w.cursor
+    w.cursor = nil
+  end
+  env.MailFrameTab_OnClick = function(_, tab) w.mail.tab = tab end
+  env.SendMail = function(to, subject)
+    w.mail.sentTo, w.mail.subject = to, subject
+  end
   env.TakeInboxItem = function() end
   env.AutoLootMailItem = function() end
   env.GetSendMailItem = function(i)

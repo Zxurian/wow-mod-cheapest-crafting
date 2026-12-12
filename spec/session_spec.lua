@@ -40,17 +40,75 @@ describe("Session", function()
   end)
 
   it("compute builds the list, steps and pending counts", function()
-    ns.Plans.add(g.store, 3840, 1, {}, {}, "Main-R", 0)
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
     local s = ns.Session.compute(args())
     assert.equal(40, s.list.ahTotal); assert.equal(10, s.list.vendorSubtotal)
     assert.equal(4, #s.steps); assert.equal(4, s.pending)
-    assert.equal(1, #s.planned.solved); assert.is_table(s.obs.counts); assert.equal("Main-R", s.ctx.current)
+    assert.is_table(s.obs.counts); assert.equal("Main-R", s.ctx.current); assert.is_table(s.byId)
     assert.equal(0, ns.Session.compute(args{ charKey = "Alt-R" }).pending)
   end)
 
   it("compute with no plans is empty", function()
     local s = ns.Session.compute(args())
     assert.equal(0, #s.steps); assert.equal(0, s.pending); assert.equal(0, s.list.ahTotal)
+  end)
+
+  it("a plan's tasks are frozen when added: later inventory or another character can't change them", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    local before = ns.Session.compute(args())
+    -- Bolts now in the bags (crafted for this plan) and logged in on an alt.
+    local after = ns.Session.compute(args{ charKey = "Alt-R", inventory = { [2996] = 2 } })
+    assert.equal(#before.steps, #after.steps)
+    assert.equal(2, after.byId["craft:Main-R:2963"].crafts)
+  end)
+
+  it("freezing uses the owner's inventory, less what older plans set aside", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args{ inventory = { [2996] = 2 } })
+    local first = ns.Session.compute(args())
+    assert.is_nil(first.byId["craft:Main-R:2963"])          -- owned bolts used
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args{ inventory = { [2996] = 2 } })
+    local both = ns.Session.compute(args())
+    assert.equal(2, both.byId["craft:Main-R:2963"].crafts)   -- the bolts are spoken for
+  end)
+
+  it("a finished plan is removed with its tasks and uses up its observations", function()
+    local a = ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    local b = ns.Session.addPlan(g, 3840, 2, {}, {}, "Main-R", 0, args())
+    ns.Obs.addCrafted(g.obs, "Main-R", 2963, 2)
+    ns.Obs.addCrafted(g.obs, "Main-R", 3840, 1)
+    local done = ns.Session.finishPlans(g)
+    assert.equal(1, #done); assert.equal(a, done[1])
+    assert.is_nil(g.store.plans[a.id]); assert.equal(b, g.store.plans[b.id])
+    assert.is_nil(g.obs.crafted["Main-R"][3840]); assert.is_nil(g.obs.crafted["Main-R"][2963])
+    assert.equal(0, #ns.Session.finishPlans(g))
+    ns.Obs.addCrafted(g.obs, "Main-R", 3840, 2)
+    assert.equal(1, #ns.Session.finishPlans(g))
+    assert.is_nil(next(g.store.plans))
+  end)
+
+  it("removing a plan drops ticks of steps no plan has any more", function()
+    local a = ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.overrides["craft:Main-R:3840"] = true
+    g.overrides["gone"] = true
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    ns.Session.removePlan(g, a.id)
+    assert.is_true(g.overrides["craft:Main-R:3840"]); assert.is_nil(g.overrides.gone)
+  end)
+
+  it("the shopping list is what the buy steps still need (bank counts as had)", function()
+    ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0, args())
+    g.chars["Main-R"].counts = { [2589] = 1 }
+    g.chars["Main-R"].bank = { [2589] = 1 }
+    local list = ns.Session.compute(args()).list
+    local linen
+    for _, row in ipairs(list.ah) do if row.itemID == 2589 then linen = row end end
+    assert.equal(4, linen.need); assert.equal(2, linen.have); assert.equal(2, linen.toBuy)
+  end)
+
+  it("plans saved without tasks get them on the next compute", function()
+    ns.Plans.add(g.store, 3840, 1, {}, {}, "Main-R", 0)
+    assert.equal(4, #ns.Session.compute(args()).steps)
+    assert.is_table(g.store.plans[1].steps)
   end)
 
   it("chain prices the profit panel", function()
@@ -66,6 +124,15 @@ describe("Session", function()
     assert.equal(10, c.profit.fullChainCost)
   end)
 
+  it("chain lists what to buy with prices (the Cheapest Build List)", function()
+    local c = ns.Session.chain(args{ recipeID = 3840, quantity = 1, inventory = { [2589] = 1 } })
+    local rows = {}
+    for _, r in ipairs(c.build.rows) do rows[r.itemID] = r end
+    assert.equal(4, rows[2589].quantity); assert.equal(1, rows[2589].have); assert.equal(3, rows[2589].toBuy)
+    assert.equal("vendor", rows[2320].source)
+    assert.equal(rows[2589].cost + rows[2320].cost, c.build.total)
+  end)
+
   it("chain profit ignores inventory", function()
     local c = ns.Session.chain(args{ recipeID = 3840, quantity = 1, inventory = { [2996] = 2 } })
     assert.equal(50, c.profit.fullChainCost); assert.equal(0, c.result.actual.children[1].crafts)
@@ -76,7 +143,7 @@ describe("Session", function()
     g.overrides["craft:Main-R:2963"] = true
     ns.Session.addPlan(g, 3840, 1, {}, {}, "Main-R", 0)
     assert.same(ns.Obs.new(), g.obs); assert.same({}, g.overrides)
-    assert.equal(1, g.store.plans[3840].quantity)
+    assert.equal(1, g.store.plans[1].quantity)
     ns.Obs.addCrafted(g.obs, "Main-R", 2963, 2)
     ns.Session.addPlan(g, 3841, 1, {}, {}, "Main-R", 0)
     assert.equal(2, g.obs.crafted["Main-R"][2963])

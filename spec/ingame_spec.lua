@@ -60,68 +60,105 @@ describe("in game (fake client)", function()
       assert.is_true(r > 99 and r < 115, "radius " .. r)
     end)
 
-    it("left: tasks, right: shopping list, shift: options", function()
+    it("left-click opens and closes the window, right-click opens Options", function()
       local w = newWorld():login()
       local b = w.env.CheapestCraftingMinimapButton
       b:Click("LeftButton"); w:runTimers()
-      assert.is_true(w.env.CheapestCraftingTaskList:IsShown())
-      b:Click("RightButton"); w:runTimers()
-      assert.is_true(w.env.CheapestCraftingShoppingList:IsShown())
-      w.shift = true
+      assert.is_true(w.env.CheapestCraftingFrame:IsShown())
       b:Click("LeftButton"); w:runTimers()
+      assert.is_false(w.env.CheapestCraftingFrame:IsShown())
+      b:Click("RightButton"); w:runTimers()
       assert.truthy(w.opened[#w.opened]:find("^settings:"))
     end)
   end)
 
-  describe("Craft Chain", function()
-    it("opens beside the profession window for the selected recipe", function()
+  local function frameText(w) return text(w, "CheapestCraftingFrame") end
+  local function frame(w) return w.env.CheapestCraftingFrame end
+  local function addToTasks(w)
+    Mock.findButton(frame(w), "Add to Task List"):Click(); w:runTimers()
+  end
+  local function tab(w, i) w.env["CheapestCraftingFrameTab" .. i]:Click(); w:runTimers() end
+  local function choiceCell(w, path, kind)
+    return Mock.findAll(frame(w), function(o) return o.ccChoicePath == path and o.ccChoice == kind end)[1]
+  end
+
+  describe("Chain tab", function()
+    it("opens beside the profession window, clear of its side tabs", function()
       local w = chainWorld()
-      local f = w.env.CheapestCraftingChain
+      local f = frame(w)
       assert.is_true(f:IsShown())
-      local _, rel = f:GetPoint(1)
+      local _, rel, _, x = f:GetPoint(1)
       assert.equal(w.env.ProfessionsFrame, rel)
-      local t = text(w, "CheapestCraftingChain")
+      assert.is_true(x >= 62, "x " .. tostring(x))
+      local t = frameText(w)
       for _, s in ipairs({ "Double-stitched Woolen Shoulders", "Bolt of Woolen Cloth", "Wool Cloth", "Fine Thread",
                            "Item", "Buy", "Craft", "Full chain cost", "Profit", "after 5% AH cut",
-                           "Raw materials" }) do
+                           "Cheapest Build List", "To buy", "Total to buy", "Add to Task List" }) do
         assert.is_true(has(t, s), "missing " .. s)
       end
+      assert.is_false(has(t, "Use\n")); assert.is_false(has(t, "Raw materials"))
       w:closeProfession()
       assert.is_false(f:IsShown())
     end)
 
-    it("shows item icons in the tree and the raw materials", function()
+    it("clears side tabs that stick out further", function()
+      local w = newWorld():login()
+      w:openProfession(tailoring()); w:closeProfession()
+      local pf = w.env.ProfessionsFrame
+      pf.__right = 1000
+      local tabs = w.env.CreateFrame("Frame", nil, pf)
+      tabs.__right = 1090
+      w:openProfession(tailoring())
+      local _, _, _, x = frame(w):GetPoint(1)
+      assert.equal(94, x)
+    end)
+
+    it("can be dragged, keeps that place, and Options puts it back", function()
       local w = chainWorld()
-      local icons = Mock.findAll(w.env.CheapestCraftingChain, function(o) return o.__texture == 134400 + WOOL end)
+      local f = frame(w)
+      f:ClearAllPoints(); f:SetPoint("CENTER", w.env.UIParent, "CENTER", 40, 50)
+      f.__scripts.OnDragStop(f)
+      local pos = w.ns.App.profile.window
+      assert.is_false(pos.attached); assert.equal(40, pos.x)
+      w:closeProfession(); w:openProfession(tailoring())
+      local _, rel, _, x = f:GetPoint(1)
+      assert.equal(w.env.UIParent, rel); assert.equal(40, x)
+      w.options.CheapestCrafting().args.resetWindow.func()
+      local _, rel2 = f:GetPoint(1)
+      assert.equal(w.env.ProfessionsFrame, rel2)
+    end)
+
+    it("shows item icons in the tree and the build list", function()
+      local w = chainWorld()
+      local icons = Mock.findAll(frame(w), function(o) return o.__texture == 134400 + WOOL end)
       assert.is_true(#icons >= 2, "wool icons: " .. #icons)
     end)
 
     it("expands and collapses with arrow buttons", function()
       local w = chainWorld()
-      local arrows = Mock.findAll(w.env.CheapestCraftingChain, function(o) return o.ccPath == "4314/2997" end)
+      local arrows = Mock.findAll(frame(w), function(o) return o.ccPath == "4314/2997" end)
       assert.equal(1, #arrows)
       assert.is_true((arrows[1].art.__atlas or arrows[1].art.__texture) ~= nil)
-      assert.is_nil(arrows[1].__text)
       local function woolIcons()
-        return #Mock.findAll(w.env.CheapestCraftingChain, function(o) return o.__texture == 134400 + WOOL end)
+        return #Mock.findAll(frame(w), function(o) return o.__texture == 134400 + WOOL end)
       end
-      assert.equal(2, woolIcons())  -- tree row + raw materials
+      assert.equal(2, woolIcons())  -- tree row + build list
       arrows[1]:Click(); w:runTimers()
-      assert.equal(1, woolIcons())  -- raw materials only
+      assert.equal(1, woolIcons())  -- build list only
     end)
 
     it("updates as the quantity is typed, and with the arrows", function()
       local w = chainWorld()
-      local box = w.env.CheapestCraftingChainQuantity
+      local box = w.env.CheapestCraftingQuantity
       box:SetText("3")
       box.__scripts.OnTextChanged(box, true)
       w:runTimers()
       assert.equal(3, w.ns.CraftChain.state.quantity)
-      assert.is_true(has(text(w, "CheapestCraftingChain"), "27"))  -- 27 wool cloth
-      w.env.CheapestCraftingChainQuantityUp:Click(); w:runTimers()
+      assert.is_true(has(frameText(w), "27"))  -- 27 wool cloth
+      w.env.CheapestCraftingQuantityUp:Click(); w:runTimers()
       assert.equal(4, w.ns.CraftChain.state.quantity); assert.equal("4", box:GetText())
-      w.env.CheapestCraftingChainQuantityDown:Click(); w:runTimers()
-      w.env.CheapestCraftingChainQuantityDown:Click(); w:runTimers()
+      w.env.CheapestCraftingQuantityDown:Click(); w:runTimers()
+      w.env.CheapestCraftingQuantityDown:Click(); w:runTimers()
       assert.equal(2, w.ns.CraftChain.state.quantity)
       box:SetText(""); box.__scripts.OnTextChanged(box, true); w:runTimers()
       assert.equal(1, w.ns.CraftChain.state.quantity)
@@ -131,50 +168,48 @@ describe("in game (fake client)", function()
       local w = newWorld{ items = { [SHOULDERS] = { name = "Double-stitched Woolen Shoulders" },
                                     [BOLT] = { name = "Bolt of Woolen Cloth" }, [WOOL] = { name = "Wool Cloth" } } }
       w:login(); w:openProfession(tailoring()); w:selectRecipe(3848)
-      assert.is_true(has(text(w, "CheapestCraftingChain"), "Item #2321"))
+      assert.is_true(has(frameText(w), "Item #2321"))
       w.items[THREAD] = { name = "Fine Thread" }
       w:fire("GET_ITEM_INFO_RECEIVED", THREAD, true); w:runTimers()
-      assert.is_true(has(text(w, "CheapestCraftingChain"), "Fine Thread"))
+      assert.is_true(has(frameText(w), "Fine Thread"))
     end)
 
-    it("toggles a line between buy and craft", function()
+    it("clicking a Buy or Craft cost chooses it", function()
       local w = chainWorld()
-      local b = Mock.findAll(w.env.CheapestCraftingChain, function(o) return o.ccChoicePath == "4314/2997" end)[1]
-      assert.equal("Craft", b:GetText())
-      b:Click(); w:runTimers()
+      choiceCell(w, "4314/2997", "buy"):Click(); w:runTimers()
       assert.equal("buy", w.ns.CraftChain.state.choices["4314/2997"])
-      b = Mock.findAll(w.env.CheapestCraftingChain, function(o) return o.ccChoicePath == "4314/2997" end)[1]
-      assert.equal("Buy", b:GetText())
+      choiceCell(w, "4314/2997", "craft"):Click(); w:runTimers()
+      assert.equal("craft", w.ns.CraftChain.state.choices["4314/2997"])
     end)
 
-    it("adds the chain to the shopping list, which then lists its items", function()
+    it("colours g, s and c in money", function()
       local w = chainWorld()
-      local box = w.env.CheapestCraftingChainQuantity
+      assert.is_true(has(frameText(w), "|cffeda55fc|r"))
+    end)
+
+    it("adds the chain to the Task List; the Shopping List tab lists what to buy", function()
+      local w = chainWorld()
+      local box = w.env.CheapestCraftingQuantity
       box:SetText("3"); box.__scripts.OnTextChanged(box, true); w:runTimers()
-      Mock.findButton(w.env.CheapestCraftingChain, "Add to Shopping List"):Click(); w:runTimers()
-      assert.is_true(has(w.chat[#w.chat], "Added 3"))
-      w:slashCmd("cc", "list")
-      local t = text(w, "CheapestCraftingShoppingList")
+      addToTasks(w)
+      assert.is_true(has(w.chat[#w.chat], "Added 3 Double-stitched Woolen Shoulders to the Task List"), w.chat[#w.chat])
+      tab(w, 3)
+      local t = frameText(w)
       for _, s in ipairs({ "Estimated Prices", "Auction House", "Wool Cloth", "Fine Thread", "27", "AH total" }) do
         assert.is_true(has(t, s), "missing " .. s .. " in:\n" .. t)
       end
-    end)
-
-    it("has a Task List tab", function()
-      local w = chainWorld()
-      Mock.findButton(w.env.CheapestCraftingChain, "Add to Shopping List"):Click(); w:runTimers()
-      w.env.CheapestCraftingChainTab2:Click(); w:runTimers()
-      assert.is_true(has(text(w, "CheapestCraftingChain"), "Craft 1"))
-      w.env.CheapestCraftingChainTab1:Click(); w:runTimers()
-      assert.is_true(has(text(w, "CheapestCraftingChain"), "Full chain cost"))
+      tab(w, 2)
+      assert.is_true(has(frameText(w), "Craft 3 Double-stitched Woolen Shoulders"))
+      tab(w, 1)
+      assert.is_true(has(frameText(w), "Full chain cost"))
     end)
   end)
 
-  describe("Shopping List", function()
+  describe("Shopping List tab", function()
     it("says when it is empty", function()
       local w = newWorld():login()
       w:slashCmd("cc", "list")
-      assert.is_true(has(text(w, "CheapestCraftingShoppingList"), "Nothing to buy"))
+      assert.is_true(has(frameText(w), "Nothing to buy"))
     end)
 
     it("shows learned vendors in the Vendor section", function()
@@ -184,35 +219,103 @@ describe("in game (fake client)", function()
                                     hasExtendedCost = false, isPurchasable = true } } } }
       w:fire("MERCHANT_SHOW"); w:runTimers()
       assert.is_table(w.ns.App.global.vendors[THREAD]["Vendor Bob"])
-      Mock.findButton(w.env.CheapestCraftingChain, "Add to Shopping List"):Click(); w:runTimers()
+      addToTasks(w)
       w:slashCmd("cc", "list")
-      local t = text(w, "CheapestCraftingShoppingList")
+      local t = frameText(w)
       assert.is_true(has(t, "Vendor Bob"), t); assert.is_true(has(t, "Stormwind City"))
     end)
   end)
 
-  describe("Task List", function()
+  describe("Task List tab", function()
     it("lists steps and plans, and removing the plan empties it", function()
       local w = chainWorld()
-      Mock.findButton(w.env.CheapestCraftingChain, "Add to Shopping List"):Click(); w:runTimers()
+      addToTasks(w)
       w:slashCmd("cc")
-      local t = text(w, "CheapestCraftingTaskList")
-      assert.is_true(has(t, "Craft 1× Double-stitched Woolen Shoulders on Main Smith"), t)
+      local t = frameText(w)
+      assert.is_true(has(t, "Craft 1 Double-stitched Woolen Shoulders on Main Smith"), t)
+      assert.is_false(has(t, "×"))
       assert.is_true(has(t, "Buy 9 Wool Cloth"), t)
-      Mock.findButton(w.env.CheapestCraftingTaskList, "Remove"):Click(); w:runTimers()
-      assert.is_true(has(text(w, "CheapestCraftingTaskList"), "No tasks"))
+      Mock.findButton(frame(w), "Remove"):Click(); w:runTimers()
+      assert.is_true(has(frameText(w), "No tasks"))
     end)
 
     it("a manual tick sticks", function()
       local w = chainWorld()
-      Mock.findButton(w.env.CheapestCraftingChain, "Add to Shopping List"):Click(); w:runTimers()
+      addToTasks(w)
       w:slashCmd("cc")
-      local boxes = Mock.findAll(w.env.CheapestCraftingTaskList, function(o) return o.__kind == "CheckButton" end)
+      local boxes = Mock.findAll(frame(w), function(o) return o.__kind == "CheckButton" end)
       assert.is_true(#boxes >= 4)
       boxes[1]:Click(); w:runTimers()
       local n = 0
       for _ in pairs(w.ns.App.global.overrides) do n = n + 1 end
       assert.equal(1, n)
+    end)
+
+    it("keeps its steps and ticks when items are made, recipes change or another character logs in", function()
+      local w = chainWorld()
+      addToTasks(w)
+      local before = #w.ns.App:Compute().steps
+      w.bags[BOLT] = 3; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()   -- bolts crafted for the plan
+      w:selectRecipe(2964)
+      local s = w.ns.App:Compute()
+      assert.equal(before, #s.steps)
+      assert.is_table(s.byId["craft:Main Smith:2964"])
+      w.ns.App.global.overrides["buy:Main Smith:" .. WOOL] = true
+      local alt = newWorld{ surname = "Alt" }
+      alt.env.CheapestCraftingDB = w.env.CheapestCraftingDB
+      alt:login()
+      local s2 = alt.ns.App:Compute()
+      assert.equal(before, #s2.steps)
+      assert.is_true(alt.ns.Tasks.isDone(s2.byId["buy:Main Smith:" .. WOOL], s2.obs, alt.ns.App.global.overrides))
+    end)
+
+    it("counts only the bags, and says what is in the bank", function()
+      local w = chainWorld()
+      addToTasks(w)
+      w.bank[WOOL] = 9; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+      w:slashCmd("cc")
+      local s = w.ns.App:Compute()
+      assert.is_false(w.ns.Tasks.isDone(s.byId["buy:Main Smith:" .. WOOL], s.obs, {}))
+      assert.is_true(has(frameText(w), "9 in bank"))
+      w.bank[WOOL] = 0; w.bags[WOOL] = 9; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+      s = w.ns.App:Compute()
+      assert.is_true(w.ns.Tasks.isDone(s.byId["buy:Main Smith:" .. WOOL], s.obs, {}))
+    end)
+
+    it("removes a plan and all its steps once the final item is made", function()
+      local w = chainWorld()
+      addToTasks(w)
+      w:fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 3848); w:runTimers()
+      assert.is_nil(next(w.ns.App.global.store.plans))
+      assert.equal(0, #w.ns.App:Compute().steps)
+      local said = false
+      for _, line in ipairs(w.chat) do if has(line, "Finished 1 Double-stitched Woolen Shoulders") then said = true end end
+      assert.is_true(said)
+    end)
+
+    it("at a mailbox, Mail sends a mail step's items from the bags", function()
+      local w = chainWorld()
+      local g = w.ns.App.global
+      w.ns.DB.ensureChar(g, "Main Alt")
+      g.known[2964] = { ["Main Alt"] = true }          -- only the alt makes the bolts
+      addToTasks(w)
+      local id = "mail:Main Smith>Main Alt:" .. WOOL
+      assert.is_table(w.ns.App:Compute().byId[id])
+      w:slashCmd("cc")
+      w:fire("MAIL_SHOW"); w:runTimers()
+      assert.is_nil(Mock.findAll(frame(w), function(o) return o.ccMailStep == id end)[1])  -- nothing in the bags
+      w.bags[WOOL] = 25; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+      local b = Mock.findAll(frame(w), function(o) return o.ccMailStep == id end)[1]
+      assert.is_table(b)
+      b:Click(); w:runTimers()
+      assert.equal("Main Alt", w.mail.sentTo)
+      local n = 0
+      for _, a in pairs(w.mail.send) do n = n + a.count end
+      assert.equal(9, n)
+      w:fire("MAIL_SEND_SUCCESS"); w:runTimers()
+      assert.equal(9, g.obs.sent["Main Smith"]["Main Alt"][WOOL])
+      w:fire("MAIL_CLOSED"); w:runTimers()
+      assert.is_nil(Mock.findAll(frame(w), function(o) return o.ccMailStep ~= nil end)[1])
     end)
   end)
 

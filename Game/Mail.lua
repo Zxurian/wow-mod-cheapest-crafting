@@ -1,5 +1,7 @@
 -- Records mail sent (recipient + attachments, committed on MAIL_SEND_SUCCESS) and
--- items taken from the inbox (with their sender). Observation only: hooksecurefunc.
+-- items taken from the inbox (with their sender), via hooksecurefunc. At a mailbox the
+-- Task List offers "Mail" on this character's mail steps: App:MailStep attaches the
+-- items from the bags and sends them.
 local _, ns = ...
 local App = ns.App
 
@@ -65,6 +67,61 @@ local function recordTaken(index, attachIndex)
   end
 end
 
+App.atMailbox = false
+
+-- Backpack (0), the bag slots and the reagent bag where the client has one.
+local function lastBag() return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 end
+
+-- Items to mail for a step, when this character can mail them now: at a mailbox,
+-- sender is this character, and all of what is left is in the bags. Else nil.
+function App:MailableCount(step, obs)
+  if not self.atMailbox or step.kind ~= "mail" or step.from ~= self.charKey then return nil end
+  local sent = ns.Tasks.progress(step, obs)
+  local left = step.quantity - sent
+  if left <= 0 then return nil end
+  if (C_Item.GetItemCount(step.itemID, false) or 0) < left then return nil end
+  return left
+end
+
+-- Attaches n of the step's item from the bags (splitting a stack when needed) and
+-- sends them to step.to. The SendMail hook records it like any other mail.
+function App:MailStep(step, n)
+  if not self.atMailbox then return end
+  if MailFrameTab_OnClick then MailFrameTab_OnClick(nil, 2) end
+  if ClearCursor then ClearCursor() end
+  ClearSendMail()
+  local slot, left = 1, n
+  local maxSlots = ATTACHMENTS_MAX_SEND or 12
+  for bag = 0, lastBag() do
+    for s = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+      if left <= 0 or slot > maxSlots then break end
+      local info = C_Container.GetContainerItemInfo(bag, s)
+      if info and info.itemID == step.itemID and not info.isLocked then
+        local count = info.stackCount or 1
+        if count <= left then
+          C_Container.PickupContainerItem(bag, s)
+        else
+          C_Container.SplitContainerItem(bag, s, left)
+          count = left
+        end
+        ClickSendMailItemButton(slot)
+        slot = slot + 1
+        left = left - count
+      end
+    end
+  end
+  local attached = n - left
+  if attached <= 0 then
+    self:Say("Couldn't find the items in your bags.")
+    return
+  end
+  local name = self:NameOf(step.itemID) or ("item " .. step.itemID)
+  SendMail(step.to, attached .. " " .. name, "")
+  if left > 0 then
+    self:Say("Mailed " .. attached .. " (a mail holds " .. maxSlots .. " stacks); click Mail again for the rest.")
+  end
+end
+
 local function hasPendingMailSteps()
   local s = App:Compute()
   for _, step in ipairs(s.steps) do
@@ -89,6 +146,12 @@ App:OnEnableDo(function(app)
   app:SafeRegister(Mail, "MAIL_FAILED", function() pending = nil end)
   app:SafeRegister(Mail, "BAG_UPDATE_DELAYED", settleReceipts)
   app:SafeRegister(Mail, "MAIL_SHOW", function()
+    app.atMailbox = true
+    app:Refresh()
     if app.ShowTaskList and hasPendingMailSteps() then app:ShowTaskList() end
+  end)
+  app:SafeRegister(Mail, "MAIL_CLOSED", function()
+    app.atMailbox = false
+    app:Refresh()
   end)
 end)

@@ -1,4 +1,5 @@
 local H = require("spec.helper")
+local function two(a, b) return { a, b } end
 
 describe("Obs", function()
   local ns
@@ -47,10 +48,10 @@ describe("Obs", function()
     local g = ns.DB.ensure({})
     ns.Obs.addCrafted(g.obs, "Main-R", 1, 1)
     g.overrides["x"] = true
-    ns.Plans.add(g.store, 3840, 1, {}, {}, "Main-R", 0)
+    local plan = ns.Plans.add(g.store, 3840, 1, {}, {}, "Main-R", 0)
     assert.is_false(ns.Obs.resetIfIdle(g))
     assert.equal(1, g.obs.crafted["Main-R"][1]); assert.is_true(g.overrides.x)
-    ns.Plans.cancel(g.store, 3840)
+    ns.Plans.cancel(g.store, plan.id)
     assert.is_true(ns.Obs.resetIfIdle(g))
     assert.same(ns.Obs.new(), g.obs); assert.same({}, g.overrides)
   end)
@@ -60,9 +61,9 @@ describe("Obs", function()
     local step = { id = "mail:Main-R>Alt-R:2589", kind = "mail", char = "Main-R", from = "Main-R", to = "Alt-R",
                    itemID = 2589, quantity = 4 }
     ns.Obs.commitMail(g.obs, "Main-R", { to = "Alt-R", items = { [2589] = 2 } })
-    assert.same({ 2, false }, { ns.Tasks.progress(step, ns.Obs.forTasks(g)) })
+    assert.same({ 2, false }, two(ns.Tasks.progress(step, ns.Obs.forTasks(g))))
     ns.Obs.commitMail(g.obs, "Main-R", { to = "Alt-R", items = { [2589] = 2 } })
-    assert.same({ 4, true }, { ns.Tasks.progress(step, ns.Obs.forTasks(g)) })
+    assert.same({ 4, true }, two(ns.Tasks.progress(step, ns.Obs.forTasks(g))))
   end)
 
   describe("receipts confirmed by the bags", function()

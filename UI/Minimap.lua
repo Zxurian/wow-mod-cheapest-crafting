@@ -1,5 +1,5 @@
--- Hand-built minimap button (our own frame on the minimap edge). Left-click: Task
--- List; right-click: Shopping List; shift-click: Options; drag: move around the edge.
+-- Hand-built minimap button (our own frame on the minimap edge). Left-click: the
+-- Cheapest Crafting window; right-click: Options; drag: move around the edge.
 local _, ns = ...
 local App = ns.App
 
@@ -53,12 +53,10 @@ local function create()
   border:SetPoint("TOPLEFT")
 
   button:SetScript("OnClick", function(_, mouse)
-    if IsShiftKeyDown() then
+    if mouse == "RightButton" then
       App.commands.options()
-    elseif mouse == "RightButton" then
-      App.commands.list()
     else
-      App.commands.tasks()
+      App:ToggleMain()
     end
   end)
   button:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onDragUpdate) end)
@@ -66,9 +64,8 @@ local function create()
   button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Cheapest Crafting")
-    GameTooltip:AddLine("Left-click: Task List", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: Shopping List", 1, 1, 1)
-    GameTooltip:AddLine("Shift-click: Options", 1, 1, 1)
+    GameTooltip:AddLine("Left-click: open / close", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: Options", 1, 1, 1)
     GameTooltip:AddLine("Drag: move", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)

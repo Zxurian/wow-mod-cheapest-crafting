@@ -13,6 +13,7 @@ App:OnEnableDo(function(app)
       realm = app.realm,
       regional = app.regional,
       showChangelog = function() app.commands.changelog() end,
+      resetWindow = function() if app.PlaceMain then app:PlaceMain() end end,
       onChange = function()
         app:UpdateMinimapButton()
         app:Refresh()

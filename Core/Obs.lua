@@ -49,11 +49,41 @@ function Obs.onSpell(obs, recipes, char, spellID)
   return false
 end
 
+-- counts: bags only (char.counts); bank: char.bank (as last seen at the bank).
 function Obs.forTasks(global)
   local o = global.obs or Obs.new()
-  local counts = {}
-  for charKey, c in pairs(global.chars or {}) do counts[charKey] = c.counts or {} end
-  return { counts = counts, sent = o.sent, received = o.received, crafted = o.crafted }
+  local counts, bank = {}, {}
+  for charKey, c in pairs(global.chars or {}) do
+    counts[charKey] = c.counts or {}
+    bank[charKey] = c.bank or {}
+  end
+  return { counts = counts, bank = bank, sent = o.sent, received = o.received, crafted = o.crafted }
+end
+
+local function take(t, n, ...)
+  local keys = { ... }
+  for i = 1, #keys - 1 do
+    t = t[keys[i]]
+    if t == nil then return end
+  end
+  local last = keys[#keys]
+  if t[last] == nil then return end
+  local left = t[last] - n
+  t[last] = left > 0 and left or nil
+end
+
+-- A finished (or removed) plan uses up the mail, receipts and crafts its steps
+-- counted, so they don't tick the steps of the plans still open.
+function Obs.consume(obs, steps)
+  for _, s in ipairs(steps or {}) do
+    if s.kind == "mail" then
+      take(obs.sent, s.quantity, s.from, s.to, s.itemID)
+    elseif s.kind == "await" then
+      take(obs.received, s.quantity, s.to, s.from, s.itemID)
+    elseif s.kind == "craft" then
+      take(obs.crafted, s.crafts or 0, s.char, s.recipeID)
+    end
+  end
 end
 
 -- Observations only mean something against active plans: clear them (and manual

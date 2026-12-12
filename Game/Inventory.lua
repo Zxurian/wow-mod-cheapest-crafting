@@ -1,5 +1,6 @@
--- Snapshots this character's bag + bank counts (bank as last seen) of every item the
--- active plans can use, so task ticking works for every character.
+-- Snapshots this character's bag and bank counts (bank as last seen) of every item the
+-- active plans can use, so task ticking works for every character. Tasks only count
+-- the bags: items in the bank still have to be fetched.
 local _, ns = ...
 local App = ns.App
 
@@ -8,15 +9,16 @@ LibStub("AceEvent-3.0"):Embed(Inventory)
 
 -- Takes the snapshot now and refreshes the windows.
 function App:SnapshotCounts()
-  local ids = {}
-  for recipeID in pairs(self.global.store.plans) do ids[#ids + 1] = recipeID end
-  local counts = {}
-  for itemID in pairs(ns.RecipeDB.reachableItems(self.global, ids, 12)) do
-    local n = C_Item.GetItemCount(itemID, true)
-    if n and n > 0 then counts[itemID] = n end
+  local counts, bank = {}, {}
+  for itemID in pairs(ns.RecipeDB.reachableItems(self.global, ns.Plans.recipeIDs(self.global.store), 12)) do
+    local bags = C_Item.GetItemCount(itemID, false) or 0
+    local all = C_Item.GetItemCount(itemID, true) or 0
+    if bags > 0 then counts[itemID] = bags end
+    if all > bags then bank[itemID] = all - bags end
   end
   local char = ns.DB.ensureChar(self.global, self.charKey)
   char.counts = counts
+  char.bank = bank
   char.countsAt = time()
   self:Refresh()
 end

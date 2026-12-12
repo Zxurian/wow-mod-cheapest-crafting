@@ -86,7 +86,10 @@ describe("DB", function()
       g.chars[old] = { professions = { Tailoring = { skill = 50 } }, counts = { [1] = 2 }, faction = "Alliance" }
       g.known[100] = { [old] = true, ["Alt-R"] = true }
       g.seenCharProfs[old] = { Tailoring = true }
-      ns.Plans.add(g.store, 100, 2, {}, { ["1/2"] = old }, old, 0)
+      local plan = ns.Plans.add(g.store, 100, 2, {}, { ["1/2"] = old }, old, 0)
+      plan.steps = { { id = "mail:Xandai->Alt-R:5", kind = "mail", char = old, from = old, to = "Alt-R",
+                       after = { "buy:Xandai-:5" } } }
+      plan.rootStep = "craft:Xandai-:100"
       ns.Obs.addSent(g.obs, old, "Alt-R", 5, 3)
       ns.Obs.addSent(g.obs, "Alt-R", old, 6, 1)
       ns.Obs.addReceived(g.obs, old, "Alt-R", 6, 1)
@@ -106,7 +109,11 @@ describe("DB", function()
       assert.is_nil(g.chars["Xandai-"]); assert.equal(50, g.chars[new].professions.Tailoring.skill)
       assert.is_true(g.known[100][new]); assert.is_nil(g.known[100]["Xandai-"]); assert.is_true(g.known[100]["Alt-R"])
       assert.is_true(g.seenCharProfs[new].Tailoring); assert.is_nil(g.seenCharProfs["Xandai-"])
-      assert.equal(new, g.store.plans[100].owner); assert.equal(new, g.store.plans[100].crafterChoices["1/2"])
+      local plan = g.store.plans[1]
+      assert.equal(new, plan.owner); assert.equal(new, plan.crafterChoices["1/2"])
+      assert.same({ id = "mail:Xandai-R>Alt-R:5", kind = "mail", char = new, from = new, to = "Alt-R",
+                    after = { "buy:Xandai-R:5" } }, plan.steps[1])
+      assert.equal("craft:Xandai-R:100", plan.rootStep)
       assert.equal(3, g.obs.sent[new]["Alt-R"][5]); assert.equal(1, g.obs.sent["Alt-R"][new][6])
       assert.equal(1, g.obs.received[new]["Alt-R"][6]); assert.equal(3, g.obs.received["Alt-R"][new][5])
       assert.equal(4, g.obs.crafted[new][100])

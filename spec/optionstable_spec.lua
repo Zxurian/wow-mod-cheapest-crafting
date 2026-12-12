@@ -90,3 +90,16 @@ describe("OptionsTable.build", function()
   end)
 end)
 
+
+describe("OptionsTable window position", function()
+  local H2 = require("spec.helper")
+  local ns2 = H2.load("Plans", "Obs", "PriceSources", "Capture", "DB", "OptionsTable")
+  it("resets the window to sit beside the profession window", function()
+    local profile = { window = { attached = false, point = "CENTER", x = 1, y = 2 }, minimap = {} }
+    local called = false
+    local t = ns2.OptionsTable.build(ns2.DB.ensure({}), profile,
+                                     { env = {}, resetWindow = function() called = true end })
+    t.args.resetWindow.func()
+    assert.same({ attached = true }, profile.window); assert.is_true(called)
+  end)
+end)

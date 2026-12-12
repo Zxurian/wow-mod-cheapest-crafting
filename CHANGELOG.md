@@ -3,6 +3,18 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.3.0] - 2026-12-12
+- One Cheapest Crafting window with three tabs: Chain, Task List and Shopping List. It opens beside the profession window clear of its side tabs, and can be dragged anywhere (Options: "Reset window position").
+- Minimap button: left-click opens/closes the window, right-click opens Options.
+- Chain tab: the Use column is gone; click the Buy or Craft cost to choose it (a gold box marks the choice). "Raw materials" is now the Cheapest Build List table (need, have, to buy, where, each, total). "Add to Shopping List" is now "Add to Task List".
+- Money shows g in gold, s in silver and c in copper everywhere.
+- Task List no longer changes under you: a plan's tasks are fixed when you add it, so steps no longer disappear, change size or lose their ticks when you craft, mail, open a profession or log into another character.
+- Steps wait for the steps before them (dimmed until ready), mail back always follows the craft, and craft steps read "Craft 24 Copper Bar on …" (no ×).
+- Only items in your bags tick a step; items in the bank are shown as "N in bank".
+- At a mailbox, a "Mail" button on your mail steps attaches the items from your bags and sends them.
+- When the final item of a plan is made, the plan and all its steps leave the Task List.
+- The Shopping List follows from the Task List's buy steps.
+
 ## [0.2.3] - 2026-12-12
 - Characters are now known by their full First Last name, as WoW: Forever names them (realms are only rulesets there). Data saved under "Name-" or "Name-Realm" by earlier versions moves to the full name automatically at login.
 - Adding a crafter in Options asks for "First Last"; mail typed to an alt's first name is matched when only one known character has it.

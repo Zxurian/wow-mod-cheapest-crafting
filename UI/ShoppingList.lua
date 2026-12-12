@@ -1,13 +1,14 @@
--- Shopping List window (view-only, rebuilt every time it opens) and our own
--- "Shopping List" buttons under the profession window and the Auction House.
+-- Shopping List tab of the Cheapest Crafting window: what the Task List's buy steps
+-- still need (items in the bank count as had). Also our own "Shopping List" buttons
+-- under the profession window and the Auction House.
 local _, ns = ...
 local App = ns.App
 local Kit = ns.Kit
 
-local WIDTH, HEIGHT = 500, 540
-local CONTENT_WIDTH = WIDTH - 50
+local CONTENT_WIDTH = ns.Window.CONTENT_WIDTH
 local STALE_SECONDS = 3600
 local ROW = 34
+local Window = ns.Window
 
 local ShoppingWindow = {}
 ns.ShoppingWindow = ShoppingWindow
@@ -21,7 +22,7 @@ local function itemRow(c, row, note, index, grey)
   local qty = grey and row.need or row.toBuy
   local title = grey and (Kit.GREY .. name .. "|r") or name
   c:Text(40, y + 2, 230, title, { font = GameFontHighlight })
-  c:Text(270, y + 2, 50, (grey and Kit.GREY or "") .. "×" .. qty .. (grey and "|r" or ""), { justify = "RIGHT" })
+  c:Text(270, y + 2, 50, (grey and Kit.GREY or "") .. qty .. (grey and "|r" or ""), { justify = "RIGHT" })
   if not grey then
     c:Text(CONTENT_WIDTH - 100, y + 2, 96, Kit.Money(row.cost), { justify = "RIGHT", font = GameFontHighlight })
   end
@@ -34,7 +35,7 @@ local function ahNote(row)
   if row.cost == nil then
     parts[#parts + 1] = Kit.ORANGE .. "no price — scrape at AH|r"
   else
-    parts[#parts + 1] = Kit.GREY .. Kit.Money(row.unitPrice) .. " each|r"
+    parts[#parts + 1] = Kit.Money(row.unitPrice, Kit.GREY) .. Kit.GREY .. " each|r"
   end
   if row.have > 0 then parts[#parts + 1] = Kit.GREY .. "need " .. row.need .. ", have " .. row.have .. "|r" end
   if row.short then parts[#parts + 1] = Kit.ORANGE .. "short: not enough listed|r" end
@@ -51,19 +52,16 @@ local function vendorNote(row)
   return table.concat(parts, "   ")
 end
 
-function ShoppingWindow:render()
-  if not (self.frame and self.frame:IsShown()) then return end
-  local c = self.canvas
-  c:Reset()
+function ShoppingWindow:render(c, win)
   local list = App:Compute().list
-  self.label:SetText(list.label)
+  local empty = #list.ah + #list.vendor + #list.done == 0
+  win:SetHeader(nil, "Shopping List" .. (empty and "" or (Kit.GREY .. "  (" .. list.label .. ")|r")))
 
-  if #list.ah + #list.vendor + #list.done == 0 then
+  if empty then
     c.y = 8
-    c:Text(8, c.y, CONTENT_WIDTH - 16, "Nothing to buy. Add a recipe from the Craft Chain window.", { font = GameFontHighlight })
+    c:Text(8, c.y, CONTENT_WIDTH - 16, "Nothing to buy. Add a recipe to the Task List from the Chain tab.",
+           { font = GameFontHighlight })
     c.y = c.y + 20
-    self.footer:SetText("")
-    c:Finish()
     return
   end
 
@@ -79,50 +77,13 @@ function ShoppingWindow:render()
     c:Header("Done")
     for i, row in ipairs(list.done) do itemRow(c, row, Kit.GREY .. "have " .. row.have .. "|r", i, true) end
   end
-  c:Finish()
 
   local ah = Kit.Money(list.ahTotal)
   if list.ahUnpriced > 0 then ah = ah .. Kit.ORANGE .. " + " .. list.ahUnpriced .. " unpriced|r" end
-  self.footer:SetText("Vendor subtotal: " .. Kit.Money(list.vendorSubtotal) .. "      AH total: " .. ah)
+  win:SetFooter("Vendor subtotal: " .. Kit.Money(list.vendorSubtotal) .. "      AH total: " .. ah, nil)
 end
 
-function ShoppingWindow:refresh()
-  self:render()
-end
-
-function ShoppingWindow:create()
-  if self.frame then return end
-  local f = Kit.Window("CheapestCraftingShoppingList", "Shopping List", WIDTH, HEIGHT, { movable = true, escape = true })
-  self.frame = f
-  self.label = f:CreateFontString(nil, "OVERLAY")
-  self.label:SetFontObject(GameFontNormalLarge)
-  self.label:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -34)
-  local inset = Kit.PlaceInset(f, 60, 28)
-  local _, content = Kit.Scroll(inset, CONTENT_WIDTH)
-  self.canvas = Kit.Canvas(content, CONTENT_WIDTH)
-  self.footer = f:CreateFontString(nil, "OVERLAY")
-  self.footer:SetFontObject(GameFontHighlight)
-  self.footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 9)
-  self.footer:SetJustifyH("RIGHT")
-  f:SetScript("OnShow", function()
-    App:Invalidate()  -- refreshes each time it opens
-    self:render()
-  end)
-end
-
-function ShoppingWindow:Show()
-  self:create()
-  if self.frame:IsShown() then
-    App:Invalidate()
-    self:render()
-  else
-    self.frame:Show()
-  end
-end
-
-function ShoppingWindow:Toggle()
-  if self.frame and self.frame:IsShown() then self.frame:Hide() else self:Show() end
-end
+Window.views[Window.TAB_SHOPPING] = ShoppingWindow
 
 -- Our own button under a Blizzard window; it only opens the list.
 local function makeButton(parent)
@@ -130,7 +91,7 @@ local function makeButton(parent)
   b:SetText("Shopping List")
   b:SetSize(120, 22)
   b:SetPoint("TOPRIGHT", parent, "BOTTOMRIGHT", 0, -2)
-  b:SetScript("OnClick", function() ShoppingWindow:Show() end)
+  b:SetScript("OnClick", function() App:ShowMain(Window.TAB_SHOPPING) end)
   return b
 end
 
@@ -149,7 +110,5 @@ App:OnEnableDo(function(app)
   end)
   app:SafeRegister(events, "AUCTION_HOUSE_SHOW", ensureButtons)
   app:SafeRegister(events, "TRADE_SKILL_SHOW", ensureButtons)
-  app.commands.list = function() ShoppingWindow:Toggle() end
-  app.ShowShoppingList = function() ShoppingWindow:Show() end
-  app:RegisterWindow(ShoppingWindow)
+  app.ShowShoppingList = function() app:ShowMain(Window.TAB_SHOPPING) end
 end)

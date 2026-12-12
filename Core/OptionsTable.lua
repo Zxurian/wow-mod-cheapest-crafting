@@ -120,6 +120,14 @@ function OptionsTable.build(global, profile, api)
         type = "execute", order = 7, name = "Changelog",
         func = function() api.showChangelog() end,
       },
+      resetWindow = {
+        type = "execute", order = 8, name = "Reset window position",
+        desc = "Put the Cheapest Crafting window back beside the profession window.",
+        func = function()
+          profile.window = { attached = true }
+          if api.resetWindow then api.resetWindow() end
+        end,
+      },
     },
   }
 end

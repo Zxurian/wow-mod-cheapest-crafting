@@ -29,17 +29,12 @@ function Kit.SetArt(tex, atlases, file)
   tex:SetTexture(file)
 end
 
--- Copper as the game shows it (coin icons); nil -> grey "no price"; a loss gets "-".
-function Kit.Money(copper)
+-- Copper as text with the unit letters in the coin colours (g gold, s silver,
+-- c copper); numColor colours the digits (e.g. Kit.GREEN for the cheaper price).
+-- nil -> grey "no price"; a loss gets "-".
+function Kit.Money(copper, numColor)
   if copper == nil then return Kit.GREY .. "no price|r" end
-  copper = math.floor(copper + 0.5)
-  if not GetCoinTextureString then return ns.Money.format(copper) end
-  if copper < 0 then return "-" .. GetCoinTextureString(-copper) end
-  if copper == 0 then
-    local zero = GetCoinTextureString(0)
-    return (zero and zero ~= "") and zero or "0"
-  end
-  return GetCoinTextureString(copper)
+  return ns.Money.format(math.floor(copper + 0.5), ns.Money.COLORS, numColor)
 end
 
 -- "5m", "3h", "2d".
@@ -231,6 +226,7 @@ function Canvas:acquire(kind, make)
   self.pools[kind] = self.pools[kind] or {}
   self.used[kind] = self.used[kind] or {}
   local o = table.remove(self.pools[kind]) or make()
+  o.ccPath, o.ccChoicePath, o.ccChoice, o.ccMailStep = nil, nil, nil, nil   -- markers from an earlier use
   o:Show()
   table.insert(self.used[kind], o)
   return o
@@ -311,8 +307,8 @@ function Canvas:Button(x, y, width, height, text, onClick)
   return b
 end
 
--- Clickable text (highlights on hover).
-function Canvas:Link(x, y, width, text, onClick, tooltip)
+-- Clickable text (highlights on hover). justify: "LEFT" (default) or "RIGHT".
+function Canvas:Link(x, y, width, text, onClick, tooltip, justify)
   local b = self:acquire("link", function()
     local f = CreateFrame("Button", nil, self.content)
     local fs = f:CreateFontString(nil, "OVERLAY")
@@ -320,9 +316,11 @@ function Canvas:Link(x, y, width, text, onClick, tooltip)
     fs:SetJustifyH("LEFT")
     fs:SetAllPoints()
     f:SetFontString(fs)
+    f.label = fs
     f:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     return f
   end)
+  b.label:SetJustifyH(justify or "LEFT")
   b:SetSize(width, 16)
   b:SetPoint("TOPLEFT", self.content, "TOPLEFT", x, -y)
   b:SetText(text)
@@ -355,6 +353,15 @@ function Canvas:Stripe(y, height)
   t:SetColorTexture(1, 1, 1, 0.04)
   t:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
   t:SetSize(self.width, height)
+  return t
+end
+
+-- A tinted box (e.g. behind the selected Buy/Craft cost).
+function Canvas:Box(x, y, width, height, r, g, b, a)
+  local t = self:acquire("box", function() return self.content:CreateTexture(nil, "BORDER") end)
+  t:SetColorTexture(r, g, b, a)
+  t:SetPoint("TOPLEFT", self.content, "TOPLEFT", x, -y)
+  t:SetSize(width, height)
   return t
 end
 

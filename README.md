@@ -16,10 +16,10 @@ Crafting removes that friction in three steps:
 
 ## Status
 
-Version 0.2.x is the first version that runs in game: it records your characters,
-professions, recipes, vendors, bags/bank, mail and crafts; prices through TSM,
-Auctionator, Auctioneer or its own data; and shows the Craft Chain, Shopping List and
-Task List windows, Options, a minimap button and this changelog on update.
+It runs in game (since 0.2): it records your characters, professions, recipes, vendors,
+bags/bank, mail and crafts; prices through TSM, Auctionator, Auctioneer or its own data;
+and shows the Cheapest Crafting window (Chain, Task List and Shopping List tabs), Options,
+a minimap button and this changelog on update.
 
 Still to come (next release): the Auction House **Scrape Shopping List** button, passive
 capture of your own AH searches, **Buy next** with the price guard, and the vendor
@@ -42,11 +42,15 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
 
 ## Usage
 
-- Open a profession: the **Craft Chain** window opens beside it for the selected recipe.
-- `/cc` — Task List · `/cc list` — Shopping List · `/cc options` — Options ·
-  `/cc changelog` — changelog.
-- Minimap button: left-click Task List, right-click Shopping List, shift-click Options,
-  drag to move.
+- Open a profession: the **Cheapest Crafting** window opens beside it on the Chain tab for
+  the selected recipe. Click a Buy or Craft cost to choose it; **Add to Task List** adds
+  the chain as a plan, whose tasks are fixed from then on (only their progress changes).
+  Drag the window anywhere; Options has "Reset window position".
+- Task List: steps tick from your bags (not the bank), mail and crafts; at a mailbox,
+  **Mail** sends a mail step's items. A plan leaves the list once its final item is made.
+- `/cc` — Task List · `/cc list` — Shopping List · `/cc chain` — Chain ·
+  `/cc options` — Options · `/cc changelog` — changelog.
+- Minimap button: left-click opens/closes the window, right-click Options, drag to move.
 - Options are also under the game's AddOns settings as **Cheapest Crafting**.
 
 ## Development

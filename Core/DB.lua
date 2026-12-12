@@ -3,7 +3,8 @@
 -- global (account-wide, AceDB db.global):
 --   { schema = 1, lastSeenVersion,
 --     recipes, known, items,                     -- RecipeDB shapes
---     chars = { [charKey] = { professions = { [name] = { skill } }, faction, counts = { [itemID] = n }, countsAt } },
+--     chars = { [charKey] = { professions = { [name] = { skill } }, faction, counts = { [itemID] = n } (bags),
+--                          bank = { [itemID] = n }, countsAt } },
 --     vendors = { [itemID] = { [vendorName] = vendorRecord } },
 --     scrapes, store = Plans.newStore(), obs = Obs.new(), overrides,
 --     includedProfessions, seenCharProfs = { [charKey] = { [prof] = true } },
@@ -18,6 +19,8 @@ DB.SCHEMA = 1
 DB.PROFILE_DEFAULTS = {
   priceSource = "auto", priceGuardPct = 20, showChangelog = true,
   minimap = { angle = 225, hide = false },
+  -- attached: beside the profession window; otherwise { point, relPoint, x, y } on UIParent.
+  window = { attached = true },
 }
 
 local function hasText(s) return s ~= nil and s ~= "" end
@@ -77,6 +80,7 @@ function DB.ensure(global)
     if global[k] == nil then global[k] = {} end
   end
   if global.store == nil then global.store = ns.Plans.newStore() end
+  ns.Plans.migrate(global.store)
   if global.obs == nil then global.obs = ns.Obs.new() end
   global.schema = DB.SCHEMA
   return global
@@ -157,6 +161,10 @@ end
 
 -- Renames a character key everywhere it is stored.
 function DB.renameChar(global, from, to)
+  -- Step and override ids name characters between ":" / ">" separators.
+  local pat = "([:>])" .. escapePattern(from) .. "([:>])"
+  local repl = "%1" .. to:gsub("%%", "%%%%") .. "%2"
+  local function renameId(id) return (id:gsub(pat, repl)) end
   moveKey(global.chars, from, to)
   moveKey(global.seenCharProfs, from, to, mergeTables)
   for _, chars in pairs(global.known or {}) do moveKey(chars, from, to) end
@@ -165,6 +173,14 @@ function DB.renameChar(global, from, to)
     for path, who in pairs(plan.crafterChoices or {}) do
       if who == from then plan.crafterChoices[path] = to end
     end
+    for _, step in ipairs(plan.steps or {}) do
+      for _, field in ipairs({ "char", "from", "to" }) do
+        if step[field] == from then step[field] = to end
+      end
+      step.id = renameId(step.id)
+      for i, id in ipairs(step.after or {}) do step.after[i] = renameId(id) end
+    end
+    if plan.rootStep then plan.rootStep = renameId(plan.rootStep) end
   end
   local obs = global.obs or {}
   for _, field in ipairs({ "sent", "received" }) do
@@ -173,12 +189,8 @@ function DB.renameChar(global, from, to)
     for _, inner in pairs(t) do moveKey(inner, from, to, mergeCounts) end
   end
   moveKey(obs.crafted or {}, from, to, mergeCounts)
-  -- Override ids name characters between ":" / ">" separators.
   local renamed = {}
-  local pat = "([:>])" .. escapePattern(from) .. "([:>])"
-  for id, v in pairs(global.overrides or {}) do
-    renamed[(id:gsub(pat, "%1" .. to:gsub("%%", "%%%%") .. "%2"))] = v
-  end
+  for id, v in pairs(global.overrides or {}) do renamed[renameId(id)] = v end
   global.overrides = renamed
 end
 
