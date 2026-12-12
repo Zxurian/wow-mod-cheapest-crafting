@@ -750,6 +750,63 @@ describe("in game (fake client)", function()
       assert.is_true(frame(w):IsShown())
     end)
 
+    describe("Craft button on a work order", function()
+      local function ordered(qty)
+        local w = chainWorld()
+        local box = w.env.CheapestCraftingQuantity
+        box:SetText(tostring(qty)); box.__scripts.OnTextChanged(box, true); w:runTimers()
+        choiceCell(w, "4314/2997", "buy"):Click(); w:runTimers()     -- bolts bought: the shoulders craft is all
+        addToTasks(w)
+        w:slashCmd("cc")
+        return w
+      end
+      local function craftButton(w) return Mock.findButton(frame(w), "Craft 2") end
+
+      it("is greyed until the bags hold the reagents for every craft left", function()
+        local w = ordered(2)
+        local b = craftButton(w)
+        assert.is_table(b); assert.is_false(b:IsEnabled())
+        w.bags[BOLT] = 6; w.bags[THREAD] = 3; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+        assert.is_false(craftButton(w):IsEnabled())                 -- 4 thread needed
+        w.bags[THREAD] = 4; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+        assert.is_true(craftButton(w):IsEnabled())
+      end)
+
+      it("crafts exactly what is left of the work order, in one click", function()
+        local w = ordered(2)
+        w.bags[BOLT] = 6; w.bags[THREAD] = 4; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+        craftButton(w):Click(); w:runTimers()
+        assert.same({ { 3848, 2 } }, w.craftCalls)
+        w:fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 3848); w:runTimers()
+        w.bags[BOLT] = 3; w.bags[THREAD] = 2; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+        assert.is_true(Mock.findButton(frame(w), "Craft 1"):IsEnabled())
+      end)
+
+      it("is greyed while the profession window is closed", function()
+        local w = ordered(2)
+        w.bags[BOLT] = 6; w.bags[THREAD] = 4; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+        w:closeProfession()
+        w:slashCmd("cc")
+        assert.is_false(craftButton(w):IsEnabled())
+      end)
+
+      it("updates when the profession window closes, without reopening the list", function()
+        local w = ordered(2)
+        w.bags[BOLT] = 6; w.bags[THREAD] = 4; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+        assert.is_true(craftButton(w):IsEnabled())
+        w.trade = nil; w:fire("TRADE_SKILL_CLOSE"); w:runTimers()
+        assert.is_false(craftButton(w):IsEnabled())
+      end)
+
+      it("says so when the game blocks crafting from the addon", function()
+        local w = ordered(2)
+        w.bags[BOLT] = 6; w.bags[THREAD] = 4; w:fire("BAG_UPDATE_DELAYED"); w:runTimers()
+        w.ns.App:CraftWorkOrder(w.ns.App:WorkOrderCraft(w.ns.App.global.store.plans[1] and { 1 }).step, 2)
+        w:runTimers()
+        assert.is_true(has(w.chat[#w.chat], "blocked"), w.chat[#w.chat])
+      end)
+    end)
+
     it("View Chain shows that work order on the Chain tab: recipe, quantity and choices", function()
       local w = chainWorld()
       local box = w.env.CheapestCraftingQuantity

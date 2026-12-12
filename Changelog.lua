@@ -3,6 +3,13 @@ local _, ns = ...
 
 ns.Changelog = {
   {
+    version = "0.5.2",
+    date = "2026-12-12",
+    lines = {
+      "Task List: a **Craft N** button beside each work order you craft yourself crafts what is left of it in one click. It is greyed (hover says why) until the profession window is open and your bags hold the reagents for every craft left.",
+    },
+  },
+  {
     version = "0.5.1",
     date = "2026-12-12",
     lines = {

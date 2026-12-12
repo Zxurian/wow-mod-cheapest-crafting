@@ -441,6 +441,17 @@ function M.new(data)
     IsTradeSkillLinked = function() return w.trade and w.trade.linked or false end,
     IsTradeSkillGuild = function() return false end,
     IsNPCCrafting = function() return false end,
+    -- Crafting needs a click (hardware event), as in game.
+    CraftRecipe = function(recipeID, numCasts)
+      if not w.hardware then
+        w.blocked = w.blocked or {}
+        table.insert(w.blocked, "CraftRecipe")
+        w:fire("ADDON_ACTION_BLOCKED", "CheapestCrafting", "C_TradeSkillUI.CraftRecipe()")
+        return
+      end
+      w.craftCalls = w.craftCalls or {}
+      table.insert(w.craftCalls, { recipeID, numCasts })
+    end,
   }
 
   -- Merchant

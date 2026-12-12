@@ -301,7 +301,8 @@ function Tasks.ready(step, byId, obs, overrides, latched)
 end
 
 -- An open craft step's inputs against its crafter's bags:
--- { { itemID, remaining (crafts left), have, need }, ... } by itemID, and whether all are there.
+-- { { itemID, remaining (crafts left), have, need }, ... } by itemID, whether all are
+-- there, and the crafts left.
 local function stockOf(s, obs)
   local remaining = math.max(0, (s.crafts or 0) - get(obs.crafted, s.char, s.recipeID))
   local items, rows, full = {}, {}, true
@@ -313,7 +314,14 @@ local function stockOf(s, obs)
     if have < need then full = false end
     rows[#rows + 1] = { itemID = itemID, remaining = remaining, have = have, need = need }
   end
-  return rows, full
+  return rows, full, remaining
+end
+
+-- For a work order's Craft button: rows, whether the bags hold everything, crafts left.
+-- A step saved without inputs returns nil.
+function Tasks.bagStock(step, obs)
+  if step.kind ~= "craft" or step.inputs == nil then return nil end
+  return stockOf(step, obs)
 end
 
 local function openCraft(s, obs, overrides, latched)

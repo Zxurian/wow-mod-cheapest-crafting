@@ -127,7 +127,21 @@ function TaskListView:render(c, win)
     if recipe then c:Icon(8, c.y + 2, 20, recipe.output.itemID) end
     local label = entry.quantity .. " " .. recipeName(entry.recipeID)
     if entry.owner and entry.owner ~= App.charKey then label = label .. Kit.GREY .. " (" .. entry.owner .. ")|r" end
-    c:Text(34, c.y + 4, c.width - 240, label, { font = GameFontHighlight })
+    c:Text(34, c.y + 4, c.width - 340, label, { font = GameFontHighlight })
+    local craft = App:WorkOrderCraft(entry.ids)
+    if craft then
+      local b = c:Button(c.width - 300, c.y + 2, 96, 22, "Craft " .. craft.remaining, function()
+        App:CraftWorkOrder(craft.step, craft.remaining)
+      end)
+      if not craft.ready then b:Disable() end
+      b:SetMotionScriptsWhileDisabled(true)
+      b:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+        GameTooltip:SetText(craft.reason or ("Craft " .. craft.remaining .. " " .. recipeName(entry.recipeID)))
+        GameTooltip:Show()
+      end)
+      b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     c:Button(c.width - 200, c.y + 2, 100, 22, "View Chain", function()
       local plan = global.store.plans[entry.ids[1]] or {}
       App:ViewChain(entry.recipeID, entry.quantity, plan.choices, plan.crafterChoices)

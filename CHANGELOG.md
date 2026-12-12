@@ -3,6 +3,9 @@
 All notable changes to CheapestCrafting. Newest first. Edit this file, then run
 `make changelog` to regenerate `Changelog.lua` (the in-game changelog).
 
+## [0.5.2] - 2026-12-12
+- Task List: a **Craft N** button beside each work order you craft yourself crafts what is left of it in one click. It is greyed (hover says why) until the profession window is open and your bags hold the reagents for every craft left.
+
 ## [0.5.1] - 2026-12-12
 - Picking another recipe in the profession window switches the Cheapest Crafting window back to the Chain tab.
 

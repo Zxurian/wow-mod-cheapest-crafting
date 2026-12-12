@@ -52,7 +52,8 @@ make install WOW_ADDONS="/path/to/World of Warcraft/<flavour>/Interface/AddOns"
   **Mail** sends a mail step's items; at a merchant, the Shopping List's **Buy** buttons buy
   what is missing. Adding more combines into the same list. A plan leaves the list once its
   final item is made. **View Chain** beside a recipe under "Work Orders" opens it on the Chain tab
-  at that quantity. A red line under a work order says what is short when materials its
+  at that quantity; **Craft N** crafts what is left of it in one click, once the profession
+  window is open and your bags hold the reagents. A red line under a work order says what is short when materials its
   remaining crafts need have left the crafter's bags.
 - At the Auction House the Shopping List opens itself; **Scrape Auction House** at its top
   searches everything your plans use; your plans switch between buying and
